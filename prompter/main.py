@@ -432,7 +432,13 @@ def run():
     parser.add_argument("--device", default=None,
                         help="audio input: index or part of the name (e.g. hyperx, scarlett)")
     parser.add_argument("--list-devices", action="store_true", help="list audio inputs and exit")
-    parser.add_argument("--model", default="large-v3-turbo", help="faster-whisper model")
+    # Full repo id rather than the "large-v3-turbo" alias: faster-whisper still
+    # maps that alias to mobiuslabsgmbh, an org Dropbox absorbed in Oct 2025,
+    # so the alias only resolves through a Hugging Face redirect. These are
+    # OpenAI's turbo weights converted to CTranslate2 (MIT).
+    parser.add_argument("--model", default="dropbox-dash/faster-whisper-large-v3-turbo",
+                        help="faster-whisper model: a size alias (tiny, medium, "
+                             "large-v3) or a CTranslate2 repo id")
     parser.add_argument("--tail-guard", type=float, default=0.30,
                         help="seconds held back at the ASR window's edge (lower = "
                              "less latency, more revisions); validate with the [lat] log")

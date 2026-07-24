@@ -20,8 +20,14 @@ No cloud, no account: everything runs on your machine.
 uv run prompter
 ```
 
-The first run downloads the model (~1.6 GB). On startup the terminal prints
-the URL to open on the iPad (e.g. `http://192.168.x.x:8710`).
+The first run downloads the model (~1.6 GB) into the Hugging Face cache, not
+into the project — it is shared across clones and survives deleting `.venv`.
+The default is [dropbox-dash/faster-whisper-large-v3-turbo](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo),
+OpenAI's `whisper-large-v3-turbo` weights converted to CTranslate2 (MIT).
+Pass `--model` to use any other size alias or CTranslate2 repo id.
+
+On startup the terminal prints the URL to open on the iPad
+(e.g. `http://192.168.x.x:8710`).
 
 > **Firewall:** on first run Windows asks whether to allow the port — check
 > "private networks". If the iPad can't connect, make sure the PC's network
