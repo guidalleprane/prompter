@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Local per-machine config
+.mic
+.claude/
+
+# Recordings (user takes, potentially large)
+gravacoes/
+
+# Personal scripts — only the public-domain example is tracked
+roteiros/*
+!roteiros/bras-cubas.md

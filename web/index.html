@@ -1,0 +1,1032 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>Prompter</title>
+<style>
+  :root {
+    --bg: #000000;
+    --ink: #E9E6E0;
+    --ink-dim: rgba(233, 230, 224, 0.26);
+    --ink-future: rgba(233, 230, 224, 0.82);
+    /* tema do canal: ciano nos controles, rosa pra atenção/REC, navy nos
+       menus — o PALCO fica intocado (preto + tinta clara = legibilidade) */
+    --accent: #00D4FF;
+    --accent-dark: #0A0835;
+    --warn: #FF66DE;
+    --err: #F87171;
+    /* superfícies = vidro escuro (quase preto, translúcido, blur);
+       ciano/rosa ficam SÓ nos detalhes */
+    --ui-surface: rgba(6, 5, 22, 0.68);
+    --ui-border: rgba(233, 230, 224, 0.10);
+    --fs: 48px;
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
+  body {
+    font-family: "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #stage { position: fixed; inset: 0; touch-action: none; overflow: hidden; }
+  /* rolagem por LINHA: a linha em leitura fica parada exatamente na faixa
+     até ser concluída; a mola faz a transição suave pra próxima */
+  #band {
+    position: absolute; left: 0; right: 0;
+    top: var(--line, 50vh); height: calc(var(--fs) * 1.45);
+    background: rgba(233, 230, 224, 0.045);
+    pointer-events: none;
+  }
+  #marker {
+    position: absolute; top: calc(var(--line, 50vh) + var(--fs) * 1.45 / 2); left: max(10px, 3vw);
+    width: 0; height: 0;
+    border-top: 11px solid transparent;
+    border-bottom: 11px solid transparent;
+    border-left: 15px solid var(--accent);
+    transform: translateY(-50%);
+    pointer-events: none;
+    transition: filter 0.2s;
+  }
+  #marker.flash { filter: brightness(1.8) drop-shadow(0 0 8px var(--accent)); }
+
+  /* toast de PALCO: feedback de comando de voz legível de longe; fica dentro
+     do #stage de propósito — espelhado junto com o texto no beam-splitter */
+  #toast {
+    position: absolute; left: 50%; top: 16%;
+    transform: translateX(-50%);
+    max-width: 86%;
+    padding: 0.3em 0.75em;
+    border-radius: 0.3em;
+    background: rgba(6, 5, 22, 0.75);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(0, 212, 255, 0.35);
+    color: var(--accent);
+    font-size: calc(var(--fs) * 0.75);
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.3;
+    opacity: 0;
+    transition: opacity 0.25s;
+    pointer-events: none;
+    z-index: 5;
+  }
+  #toast.on { opacity: 1; }
+
+  #scroller {
+    position: absolute; left: 0; right: 0; top: 0;
+    will-change: transform;
+    font-size: var(--fs);
+    font-weight: 600;
+    line-height: 1.45;
+    letter-spacing: 0.005em;
+  }
+  #script {
+    /* largura independente da fonte: fonte menor + coluna larga = mais
+       palavras por linha (controlada pelo slider "Largura") */
+    max-width: var(--colw, 72vw);
+    margin: 0 auto;
+    padding: 60vh 0 70vh;
+  }
+  /* espelho na tela inteira do palco: o vidro do beam-splitter desfaz o flip */
+  #stage { transform: scale(var(--sx, 1), var(--sy, 1)); }
+  #script p { margin: 0 0 1.15em; }
+  #script .w { transition: opacity 0.25s, color 0.25s; }
+  #script .w.past   { color: var(--ink-dim); }
+  #script .w.cur    { color: var(--ink); }
+  #script .w.future { color: var(--ink-future); }
+  @media (prefers-reduced-motion: reduce) { #script .w { transition: none; } }
+
+  #status {
+    position: fixed; top: max(10px, env(safe-area-inset-top)); right: 14px;
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: rgba(233, 230, 224, 0.55);
+    background: rgba(6, 5, 22, 0.55);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    padding: 6px 12px; border-radius: 999px;
+    border: 1px solid rgba(233, 230, 224, 0.08);
+    pointer-events: none;
+  }
+  #dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+  /* medidor de pico em dBFS (-60..0), com zona quente e trava de clip */
+  #vu {
+    width: 56px; height: 5px; border-radius: 2px;
+    background: rgba(233, 230, 224, 0.1);
+    overflow: hidden;
+  }
+  #vuFill {
+    display: block; height: 100%; width: 0%;
+    background: var(--accent); opacity: 0.75;
+    transition: width 0.15s linear, background 0.15s;
+  }
+  #vu.hot #vuFill { background: var(--warn); }
+  #vu.clip #vuFill { background: var(--err); }
+  #clipLed {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: rgba(233, 230, 224, 0.12);
+  }
+  #clipLed.on { background: var(--err); box-shadow: 0 0 7px var(--err); }
+  #recInd { display: none; align-items: center; gap: 5px; color: var(--warn); font-variant-numeric: tabular-nums; }
+  #recInd.on { display: flex; }
+  #recDot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); animation: recblink 1.2s infinite; }
+  @keyframes recblink { 50% { opacity: 0.25; } }
+  #status.state-tracking #dot { background: var(--accent); box-shadow: 0 0 7px var(--accent); }
+  #status.state-lost #dot, #status.state-silence #dot,
+  #status.state-manual #dot, #status.state-paused #dot { background: var(--warn); box-shadow: 0 0 7px var(--warn); }
+  #status.state-auto #dot { background: var(--accent); box-shadow: 0 0 7px var(--accent); }
+  #status.state-offline #dot { background: var(--err); box-shadow: 0 0 7px var(--err); }
+  #eta { font-variant-numeric: tabular-nums; color: rgba(233, 230, 224, 0.8); }
+  #eta:empty { display: none; }
+
+  /* progresso do roteiro: fio discreto no topo (fora do palco: não espelha) */
+  #progress {
+    position: fixed; top: 0; left: 0; right: 0; height: 3px;
+    background: rgba(233, 230, 224, 0.07);
+    pointer-events: none;
+  }
+  #progressFill {
+    display: block; height: 100%; width: 0%;
+    background: var(--accent); opacity: 0.7;
+    transition: width 0.3s linear;
+  }
+
+  #hint {
+    position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 0; right: 0;
+    text-align: center; font-size: 12.5px; letter-spacing: 0.06em;
+    color: rgba(233, 230, 224, 0.35);
+    pointer-events: none;
+    transition: opacity 0.6s;
+  }
+  #hint.hidden { opacity: 0; }
+
+  #overlay {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    background: var(--ui-surface);
+    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    border-top: 1px solid var(--ui-border);
+    border-radius: 18px 18px 0 0;
+    padding: 18px 20px calc(18px + env(safe-area-inset-bottom));
+    transform: translateY(105%);
+    transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1);
+    max-width: 560px; margin: 0 auto;
+  }
+  #overlay.open { transform: translateY(0); }
+  @media (prefers-reduced-motion: reduce) { #overlay { transition: none; } }
+
+  #overlay .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 12px; }
+  select {
+    flex: 1;
+    min-width: 0;  /* nome de device gigante não pode estourar o painel */
+    font: inherit; font-size: 14px; font-weight: 600;
+    color: var(--ink);
+    background: rgba(233, 230, 224, 0.06);
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  #overlay .src { font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: rgba(233,230,224,0.4); white-space: nowrap; }
+
+  button {
+    font: inherit; font-weight: 600;
+    color: var(--ink);
+    background: rgba(233, 230, 224, 0.06);
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  button:active { background: rgba(0, 212, 255, 0.15); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .btn-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  @media (max-width: 480px) { .btn-grid { grid-template-columns: repeat(3, 1fr); } }
+  button.ctl.rec-on {
+    border-color: var(--warn); color: var(--warn);
+    background: rgba(255, 102, 222, 0.12);
+  }
+  button.ctl.rec-on .lbl { color: var(--warn); }
+  button.ctl {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 5px; padding: 9px 2px 7px; min-height: 56px;
+  }
+  button.ctl svg { width: 20px; height: 20px; flex: none; }
+  button.ctl .lbl {
+    font-size: 9px; letter-spacing: 0.07em; text-transform: uppercase;
+    color: rgba(233, 230, 224, 0.5); white-space: nowrap;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-dark); }
+  button.primary .lbl { color: rgba(10, 8, 53, 0.8); }
+  button[aria-pressed="true"] {
+    border-color: var(--accent); color: var(--accent);
+    background: rgba(0, 212, 255, 0.12);
+  }
+  button[aria-pressed="true"] .lbl { color: var(--accent); }
+  #btnFull { width: 42px; height: 42px; flex: none; display: grid; place-items: center; }
+  #btnFull svg { width: 18px; height: 18px; }
+
+  .slider-row {
+    display: flex; align-items: center; gap: 12px;
+    font-size: 12px; letter-spacing: 0.07em; text-transform: uppercase;
+    color: rgba(233,230,224,0.5);
+    margin-bottom: 12px;
+  }
+  .slider-row input { flex: 1; accent-color: var(--accent); }
+  .slider-row .val { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .slider-row svg { width: 16px; height: 16px; opacity: 0.65; flex: none; }
+  .s-ico { font-size: 13px; font-weight: 700; letter-spacing: 0; text-transform: none; color: rgba(233, 230, 224, 0.6); }
+  button.mini {
+    font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase;
+    padding: 7px 10px; flex: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="band"></div>
+  <div id="marker"></div>
+  <div id="toast"></div>
+  <div id="scroller"><div id="script"></div></div>
+</div>
+
+<div id="progress"><i id="progressFill"></i></div>
+<div id="status" class="state-offline"><span id="recInd"><span id="recDot"></span><span id="recTime">0:00</span></span><span id="dot"></span><span id="statusText">conectando…</span><span id="eta"></span><span id="vu"><i id="vuFill"></i></span><span id="clipLed"></span></div>
+<div id="hint">toque = controles &nbsp;·&nbsp; arraste = reposicionar</div>
+
+<div id="overlay" class="open">
+  <div class="head">
+    <select id="scriptSel" aria-label="Roteiro"></select>
+    <button id="btnFull" aria-label="Tela cheia" title="Tela cheia">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+    </button>
+  </div>
+  <div class="slider-row">
+    <span class="s-ico">Aa</span>
+    <input id="fontSlider" type="range" min="34" max="72" value="48" aria-label="Tamanho da fonte">
+    <span class="val" id="fontVal">48px</span>
+  </div>
+  <div class="slider-row">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h16"/><path d="M4 12h16" stroke="#00D4FF"/><path d="M4 19h16"/></svg>
+    <input id="lineSlider" type="range" min="25" max="75" value="50" aria-label="Posição da linha de leitura">
+    <span class="val" id="lineVal">50%</span>
+  </div>
+  <div class="slider-row">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4v16"/><path d="M20 4v16"/><path d="M8 12h8"/><path d="M8 12l2-2m-2 2l2 2"/><path d="M16 12l-2-2m2 2l-2 2"/></svg>
+    <!-- máx 90%: acima disso a coluna invade o marcador na margem (3vw) -->
+    <input id="widthSlider" type="range" min="40" max="90" value="72" aria-label="Largura da coluna">
+    <span class="val" id="widthVal">72%</span>
+  </div>
+  <div class="slider-row">
+    <button id="btnAuto" class="mini" aria-pressed="false" aria-label="Rolagem automática">auto</button>
+    <input id="wpmSlider" type="range" min="60" max="220" value="140" aria-label="Velocidade da rolagem automática">
+    <span class="val" id="wpmVal">140 ppm</span>
+  </div>
+  <div class="slider-row">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/></svg>
+    <select id="micSel" aria-label="Entrada de áudio"></select>
+  </div>
+  <div class="slider-row">
+    <button id="btnCalib" class="mini" aria-label="Calibrar áudio">calibrar</button>
+    <span id="calibMsg" style="flex:1; text-transform:none; letter-spacing:0; font-size:12px;">nível do mic: ruído, voz e clip</span>
+  </div>
+  <div class="btn-grid">
+    <button id="btnRec" class="ctl" aria-pressed="false" aria-label="Gravar áudio do take">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/></svg>
+      <span class="lbl">gravar</span>
+    </button>
+    <button id="btnPause" class="ctl primary" aria-label="Pausar acompanhamento">
+      <svg id="pauseIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14"/><path d="M15 5v14"/></svg>
+      <span class="lbl" id="pauseLbl">pausar</span>
+    </button>
+    <button id="btnBackSent" class="ctl" aria-label="Voltar frase">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+      <span class="lbl">frase</span>
+    </button>
+    <button id="btnBackPar" class="ctl" aria-label="Voltar parágrafo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4v16"/><path d="M17 4v16"/><path d="M19 4H9.5a4.5 4.5 0 0 0 0 9H13"/></svg>
+      <span class="lbl">parágrafo</span>
+    </button>
+    <button id="btnRestart" class="ctl" aria-label="Voltar ao topo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+      <span class="lbl">topo</span>
+    </button>
+    <button id="btnMirrorH" class="ctl" aria-pressed="false" aria-label="Espelhar horizontal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3"/><path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/><path d="M12 20v2"/><path d="M12 14v2"/><path d="M12 8v2"/><path d="M12 2v2"/></svg>
+      <span class="lbl">espelho ↔</span>
+    </button>
+    <button id="btnMirrorV" class="ctl" aria-pressed="false" aria-label="Espelhar vertical">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3"/><path d="M21 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3"/><path d="M2 12h2"/><path d="M8 12h2"/><path d="M14 12h2"/><path d="M20 12h2"/></svg>
+      <span class="lbl">espelho ↕</span>
+    </button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const scriptEl = document.getElementById('script');
+  const scroller = document.getElementById('scroller');
+  const statusEl = document.getElementById('status');
+  const statusText = document.getElementById('statusText');
+  const hint = document.getElementById('hint');
+  const overlay = document.getElementById('overlay');
+  const scriptSel = document.getElementById('scriptSel');
+  const btnPause = document.getElementById('btnPause');
+
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const LABELS = {
+    tracking: 'seguindo a voz',
+    lost: 'improviso — congelado',
+    silence: 'aguardando voz',
+    paused: 'pausado',
+    manual: 'manual',
+    auto: 'rolagem automática',
+    offline: 'sem conexão',
+  };
+
+  // ---- estado ----
+  let spans = [], tops = [];
+  let lineH = 70;
+  let cursor = 0;          // último cursor confirmado pelo servidor
+  let scrollVel = 0;       // velocidade da mola de rolagem
+  let wps = 0;             // velocidade de fala estimada
+  let lastPosAt = 0;       // performance.now() do último 'pos'
+  let displayIdx = 0;      // posição fracionária exibida (predição)
+  let posY = 0;
+  let state = 'offline';
+  let paused = false;
+  let manual = false;
+  let softIdx = 0;         // cursor especulativo (cauda não confirmada do ASR)
+  let softAt = -1e9;       // performance.now() do último 'soft'
+  let auto = false;        // rolagem automática (modo ensaio): ppm fixo, ignora a voz
+  let autoWpm = 140;
+  let wpsAvg = 0;          // média móvel do ritmo de fala (pro tempo restante)
+  let ws = null;
+
+  function setStatus(s) {
+    state = s;
+    statusEl.className = 'state-' + s;
+    statusText.textContent = LABELS[s] || s;
+  }
+
+  // ---- roteiro ----
+  let sentStarts = [], paraStarts = [];
+  const SENT_END = /[.!?…]["')\]]*$/;
+
+  function renderScript(text) {
+    scriptEl.innerHTML = '';
+    spans = []; sentStarts = []; paraStarts = [];
+    // tokenização idêntica ao servidor: split por whitespace do texto cru;
+    // fronteiras de frase/parágrafo = pontos de corte na edição (alvos do "voltar")
+    text.split(/\n\s*\n/).forEach(par => {
+      const toks = par.split(/\s+/).filter(Boolean);
+      if (!toks.length) return;
+      const p = document.createElement('p');
+      let firstInPar = true;
+      toks.forEach(tok => {
+        const i = spans.length;
+        if (firstInPar) { paraStarts.push(i); sentStarts.push(i); firstInPar = false; }
+        else if (SENT_END.test(spans[i - 1].textContent.trim())) sentStarts.push(i);
+        const s = document.createElement('span');
+        s.className = 'w future';
+        s.textContent = tok + ' ';
+        p.appendChild(s);
+        spans.push(s);
+      });
+      scriptEl.appendChild(p);
+    });
+    measure();
+    cursor = 0; displayIdx = 0; wps = 0; scrollVel = 0;
+    paint();
+    posY = targetY();
+    scroller.style.transform = `translateY(${posY}px)`;
+  }
+
+  function measure() {
+    tops = spans.map(s => s.offsetTop);
+    lineH = parseFloat(getComputedStyle(scroller).fontSize) * 1.45;
+  }
+  let lineFrac = 0.5;
+  function readLineY() { return innerHeight * lineFrac; }
+  function targetY() {
+    if (!spans.length) return 0;
+    // alvo por LINHA: a linha em leitura fica parada na faixa até a palavra
+    // atual cruzar pra seguinte — a transição quem suaviza é a mola do posY
+    const i = Math.max(0, Math.min(Math.round(displayIdx), spans.length - 1));
+    return readLineY() - tops[i];
+  }
+
+  let lastPaintTop = -1;
+  function paint() {
+    if (!spans.length) return;
+    const i = Math.max(0, Math.min(Math.round(displayIdx), spans.length - 1));
+    const curTop = tops[i];
+    if (curTop === lastPaintTop) return;
+    lastPaintTop = curTop;
+    for (let k = 0; k < spans.length; k++) {
+      const t = tops[k];
+      const cls = t < curTop - 2 ? 'w past' : (Math.abs(t - curTop) <= 2 ? 'w cur' : 'w future');
+      if (spans[k].className !== cls) spans[k].className = cls;
+    }
+  }
+
+  // ---- predição + rolagem ----
+  // mola criticamente amortecida (SmoothDamp): UM perfil contínuo de velocidade
+  // pra qualquer distância — sem os degraus visíveis de "teto de velocidade"
+  function smoothDamp(cur, target, dt, tau) {
+    const omega = 2 / tau;
+    const x = omega * dt;
+    const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const change = cur - target;
+    const temp = (scrollVel + omega * change) * dt;
+    scrollVel = (scrollVel - omega * temp) * decay;
+    return target + (change + temp) * decay;
+  }
+
+  let lastFrame = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.1, (now - lastFrame) / 1000);
+    lastFrame = now;
+
+    if (!manual && spans.length) {
+      if (auto) {
+        // teleprompter clássico: velocidade constante em palavras/min
+        if (!paused) {
+          displayIdx = Math.min(displayIdx + (autoWpm / 60) * dt, spans.length - 1);
+        }
+      } else if (state === 'tracking' && !paused) {
+        // predição faz ponte ENTRE confirmações; silêncio (>0,8s sem palavra
+        // nova) segura o texto — quem parou de falar provavelmente errou e
+        // vai voltar, avançar por inércia só aumenta a correção
+        const sincePos = now - lastPosAt;
+        const softFresh = now - softAt < 800;
+        if (sincePos < 800 || softFresh) {
+          // anda na velocidade estimada; teto de 2 palavras à frente do
+          // confirmado (latência medida ~0,5s ≈ 1,5 palavra de backlog)
+          const predicted = cursor + wps * sincePos / 1000;
+          let target = Math.min(predicted, cursor + 2);
+          // cauda especulativa: o ASR JÁ ouviu essas palavras (só não firmou)
+          // — alvo melhor que inércia; teto largo porque é só exibição
+          if (softFresh) target = Math.max(target, Math.min(softIdx, cursor + 8));
+          // nunca recua por jitter de rajada; só se for correção de verdade
+          if (target > displayIdx || displayIdx - target > 2.5) {
+            displayIdx += (target - displayIdx) * Math.min(1, dt * 4);
+          }
+        } else if (displayIdx > cursor + 0.1) {
+          // silêncio com a predição adiantada: recolhe SEMPRE até o confirmado
+          // — palavra ainda não falada não pode ficar "subida" esperando
+          displayIdx += (cursor - displayIdx) * Math.min(1, dt * 2);
+        }
+      }
+      paint();
+      // rolagem suave é a FUNÇÃO do prompter, não decoração — não desligamos
+      // com prefers-reduced-motion (que segue valendo pros efeitos decorativos)
+      // mola adaptativa: salto grande = mola dura (chega rápido), perto do
+      // alvo = mola macia (pousa suave) — blend contínuo, sem degraus
+      const ty = targetY();
+      const w = Math.abs(ty - posY) / (Math.abs(ty - posY) + lineH * 2);
+      posY = smoothDamp(posY, ty, dt, 0.35 * (1 - w) + 0.13 * w);
+      scroller.style.transform = `translateY(${posY}px)`;
+    }
+    if (now - lastEtaAt > 300) { lastEtaAt = now; updateProgress(); }
+    requestAnimationFrame(loop);
+  }
+
+  // ---- tempo restante + progresso ----
+  const etaEl = document.getElementById('eta');
+  const progressFill = document.getElementById('progressFill');
+  let lastEtaAt = 0;
+  function fmtTime(s) {
+    s = Math.max(0, Math.round(s));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+  function updateProgress() {
+    if (!spans.length) { etaEl.textContent = ''; progressFill.style.width = '0%'; return; }
+    const done = Math.max(0, Math.min(displayIdx, spans.length - 1));
+    progressFill.style.width = (done / Math.max(1, spans.length - 1) * 100).toFixed(1) + '%';
+    // ritmo: no auto é exato; seguindo a voz usa a média das confirmações
+    // (antes da primeira medição, assume ~145 palavras/min)
+    const rate = auto ? autoWpm / 60 : (wpsAvg || 2.4);
+    etaEl.textContent = '−' + fmtTime((spans.length - done) / rate);
+  }
+
+  // ---- WebSocket ----
+  function connect() {
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    ws.onopen = () => { setStatus('silence'); loadSelected(); };
+    ws.onclose = () => { setStatus('offline'); setTimeout(connect, 1500); };
+    ws.onmessage = ev => {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'level') {
+        // medidor de PICO em dBFS: -60..0 vira 0..100% (escala log, como na DAW)
+        const db = 20 * Math.log10(Math.max(msg.peak || 0, 1e-4));
+        vuFill.style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + '%';
+        vuEl.className = msg.clip ? 'clip' : (db > -6 ? 'hot' : '');
+        if (msg.clip) {
+          clipLed.classList.add('on');
+          clearTimeout(clipT);
+          clipT = setTimeout(() => clipLed.classList.remove('on'), 1500);
+        }
+        setRec(typeof msg.rec === 'number', msg.rec || 0);
+        return;
+      }
+      if (msg.type === 'rec') {
+        setRec(msg.on, 0);
+        if (msg.on) stageMsg('● gravando', 2000);
+        else if (msg.file) {
+          stageMsg(`✔ take salvo · ${msg.markers} marcador(es)`, 6000);
+          flashHint(`salvo: ${msg.file}.wav (${fmtTime(msg.dur || 0)}) · ${msg.markers} marcador(es) em .edl/.csv`, 8000);
+        }
+        return;
+      }
+      if (msg.type === 'calib') { onCalib(msg); return; }
+      if (msg.type === 'script') { onVoiceScript(msg.name); return; }
+      if (msg.type === 'device') {
+        if (msg.error) { stageMsg('⚠ ' + msg.error, 4000); loadDevices(); }
+        else {
+          stageMsg('🎤 ' + msg.name, 2500);
+          if (msg.index != null) micSel.value = String(msg.index);
+        }
+        return;
+      }
+      if (msg.type === 'scripts_changed') { onScriptsChanged(msg.names); return; }
+      if (msg.type === 'command') {
+        // comando de voz reconhecido: pisca o marcador como confirmação
+        const m = document.getElementById('marker');
+        m.classList.add('flash');
+        setTimeout(() => m.classList.remove('flash'), 450);
+        if (msg.action === 'fullscreen') { toggleFull(); return; }
+        if (msg.action === 'autoscroll') { toggleAuto(); return; }
+        if (msg.action === 'calibrate') { startCalib(); return; }
+        if (msg.action === 'mirror_h') { mirrorToggle('h', document.getElementById('btnMirrorH')); return; }
+        if (msg.action === 'mirror_v') { mirrorToggle('v', document.getElementById('btnMirrorV')); return; }
+        if (msg.action === 'speed_up' || msg.action === 'speed_down') {
+          wpmSlider.value = Math.max(60, Math.min(220,
+            parseInt(wpmSlider.value, 10) + (msg.action === 'speed_up' ? 15 : -15)));
+          wpmSlider.dispatchEvent(new Event('input'));
+          stageMsg(`velocidade: ${wpmSlider.value} ppm`, 1600);
+          return;
+        }
+        if (msg.action === 'pause') stageMsg('⏸ pausado', 1800);
+        else if (msg.action === 'resume') stageMsg('▶ seguindo', 1500);
+        if (auto && (msg.action === 'pause' || msg.action === 'resume')) {
+          // no auto os 'pos' são ignorados — sincroniza a pausa por aqui
+          paused = msg.action === 'pause';
+          setPauseUI(paused);
+          setStatus(paused ? 'paused' : 'auto');
+          return;
+        }
+        if (msg.action.startsWith('font_')) {
+          const PRESET = { font_small: 38, font_medium: 48, font_large: 60 };
+          let v = parseInt(fontSlider.value, 10);
+          if (msg.action === 'font_up') v += 6;
+          else if (msg.action === 'font_down') v -= 6;
+          else v = PRESET[msg.action] || v;
+          fontSlider.value = Math.max(34, Math.min(72, v));
+          fontSlider.dispatchEvent(new Event('input'));
+        }
+        return;
+      }
+      if (msg.type === 'soft') {
+        if (!auto) { softIdx = msg.cursor; softAt = performance.now(); }
+        return;
+      }
+      if (msg.type !== 'pos') return;
+      if (auto) return;  // rolagem automática: a voz não manda na posição
+      const jumped = Math.abs(msg.cursor - cursor) > 8;
+      cursor = msg.cursor;
+      wps = msg.wps || 0;
+      if (msg.state === 'tracking' && wps > 0.5) {
+        wpsAvg = wpsAvg ? wpsAvg * 0.85 + wps * 0.15 : wps;
+      }
+      lastPosAt = performance.now();
+      // pausa pode vir de comando de voz — sincroniza o botão
+      paused = msg.state === 'paused';
+      setPauseUI(paused);
+      setStatus(msg.state);
+      if (msg.state === 'tracking') {
+        hint.classList.add('hidden');
+        if (jumped) {
+          // posição LÓGICA salta na hora; a suavidade visual é da mola do
+          // posY (lerp aqui era suavização dupla e ainda estacionava a 96%
+          // do destino quando o silêncio cortava a predição)
+          displayIdx = cursor;
+          softAt = -1e9;  // soft antigo não pode puxar pra frente pós-salto
+          const m = document.getElementById('marker');
+          m.classList.add('flash');
+          setTimeout(() => m.classList.remove('flash'), 450);
+        }
+      }
+    };
+  }
+  function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+  // ---- roteiros ----
+  async function loadList() {
+    const prev = scriptSel.value;
+    const names = await (await fetch('/api/scripts')).json();
+    scriptSel.innerHTML = '';
+    names.forEach(n => {
+      const o = document.createElement('option');
+      o.value = o.textContent = n;
+      scriptSel.appendChild(o);
+    });
+    if (!names.length) {
+      const o = document.createElement('option');
+      o.textContent = 'nenhum roteiro em roteiros/';
+      scriptSel.appendChild(o);
+    } else if (names.includes(prev)) {
+      scriptSel.value = prev;
+    }
+  }
+
+  // roteiro editado no disco: recarrega mantendo a posição de leitura
+  async function onScriptsChanged(names) {
+    const current = scriptSel.value;
+    await loadList();
+    if (!names.includes(current)) return;
+    const r = await fetch('/api/scripts/' + encodeURIComponent(current));
+    if (!r.ok) return;
+    const keep = Math.round(displayIdx);
+    renderScript((await r.json()).text);
+    send({ type: 'load', name: current });
+    const idx = Math.max(0, Math.min(keep, spans.length - 1));
+    if (idx > 0) { displayIdx = idx; cursor = idx; send({ type: 'seek', index: idx }); }
+    lastPaintTop = -1; paint();
+    posY = targetY();
+  }
+  async function loadSelected() {
+    const name = scriptSel.value;
+    if (!name) return;
+    const r = await fetch('/api/scripts/' + encodeURIComponent(name));
+    if (!r.ok) return;
+    const data = await r.json();
+    renderScript(data.text);
+    send({ type: 'load', name });
+  }
+  scriptSel.addEventListener('change', loadSelected);
+
+  // roteiro trocado por VOZ: o servidor já carregou; só renderiza e sincroniza
+  async function onVoiceScript(name) {
+    if (![...scriptSel.options].some(o => o.value === name)) await loadList();
+    scriptSel.value = name;
+    const r = await fetch('/api/scripts/' + encodeURIComponent(name));
+    if (!r.ok) return;
+    renderScript((await r.json()).text);
+    stageMsg('roteiro: ' + name, 2500);
+  }
+
+  // ---- controles ----
+  const ICO_PAUSE = '<path d="M9 5v14"/><path d="M15 5v14"/>';
+  const ICO_PLAY = '<path d="M7 5v14l12-7z" fill="currentColor" stroke="none"/>';
+  function setPauseUI(p) {
+    document.getElementById('pauseIco').innerHTML = p ? ICO_PLAY : ICO_PAUSE;
+    document.getElementById('pauseLbl').textContent = p ? 'retomar' : 'pausar';
+    btnPause.setAttribute('aria-label', p ? 'Retomar acompanhamento' : 'Pausar acompanhamento');
+  }
+
+  btnPause.addEventListener('click', () => {
+    paused = !paused;
+    send({ type: paused ? 'pause' : 'resume' });
+    setPauseUI(paused);
+    setStatus(paused ? 'paused' : (auto ? 'auto' : 'silence'));
+  });
+
+  // ---- rolagem automática (modo ensaio / teleprompter clássico) ----
+  const btnAuto = document.getElementById('btnAuto');
+  function toggleAuto() {
+    auto = !auto;
+    btnAuto.setAttribute('aria-pressed', auto);
+    if (auto) {
+      manual = false;
+      setStatus(paused ? 'paused' : 'auto');
+      stageMsg(`⟳ rolagem automática · ${wpmSlider.value} ppm`, 2000);
+    } else {
+      // devolve o comando pra voz a partir de onde a rolagem parou
+      const idx = Math.max(0, Math.min(Math.round(displayIdx), spans.length - 1));
+      cursor = idx;
+      send({ type: 'seek', index: idx });
+      setStatus(paused ? 'paused' : 'silence');
+      stageMsg('🎙 seguindo a voz', 1800);
+    }
+  }
+  btnAuto.addEventListener('click', toggleAuto);
+
+  // ---- gravação + medidor ----
+  const vuEl = document.getElementById('vu');
+  const vuFill = document.getElementById('vuFill');
+  const clipLed = document.getElementById('clipLed');
+  const recInd = document.getElementById('recInd');
+  const recTime = document.getElementById('recTime');
+  const btnRec = document.getElementById('btnRec');
+  let recOn = false, clipT = null, hintT = null;
+
+  function flashHint(text, ms = 4000) {
+    hint.textContent = text;
+    hint.classList.remove('hidden');
+    clearTimeout(hintT);
+    hintT = setTimeout(() => hint.classList.add('hidden'), ms);
+  }
+
+  // mensagem GRANDE no palco (espelha junto com o texto); ms=0 = fica até trocar
+  const toast = document.getElementById('toast');
+  let toastT = null;
+  function stageMsg(text, ms = 2000) {
+    toast.textContent = text;
+    toast.classList.add('on');
+    clearTimeout(toastT);
+    if (ms > 0) toastT = setTimeout(() => toast.classList.remove('on'), ms);
+  }
+  function setRec(on, t) {
+    recOn = on;
+    recInd.classList.toggle('on', on);
+    if (on) recTime.textContent = fmtTime(t);
+    btnRec.setAttribute('aria-pressed', on);
+    btnRec.classList.toggle('rec-on', on);
+  }
+  btnRec.addEventListener('click', () => send({ type: recOn ? 'rec_stop' : 'rec_start' }));
+
+  // ---- seletor de entrada de áudio (troca a quente no servidor) ----
+  const micSel = document.getElementById('micSel');
+  async function loadDevices() {
+    try {
+      const d = await (await fetch('/api/devices')).json();
+      micSel.innerHTML = '';
+      if (!d.devices.length) {
+        const o = document.createElement('option');
+        o.textContent = 'sem entradas de áudio';
+        micSel.appendChild(o);
+        return;
+      }
+      d.devices.forEach(dev => {
+        const o = document.createElement('option');
+        o.value = dev.index;
+        o.textContent = dev.name;
+        micSel.appendChild(o);
+      });
+      if (d.current != null) micSel.value = String(d.current);
+    } catch (e) { /* servidor sem áudio: deixa vazio */ }
+  }
+  micSel.addEventListener('change', () =>
+    send({ type: 'set_device', index: parseInt(micSel.value, 10) }));
+
+  // ---- calibragem guiada: 3s de silêncio, 6s de leitura, veredito ----
+  const btnCalib = document.getElementById('btnCalib');
+  const calibMsg = document.getElementById('calibMsg');
+  let calib = null, calibT = null, calibCount = null;
+  // as instruções vão GRANDES no palco (stageMsg): quem calibra tá longe da tela
+  function calibCountdown(label, secs) {
+    clearInterval(calibCount);
+    let s = secs;
+    stageMsg(`${label} ${s}`, 0);
+    calibCount = setInterval(() => {
+      s -= 1;
+      if (s > 0) stageMsg(`${label} ${s}`, 0);
+      else clearInterval(calibCount);
+    }, 1000);
+  }
+  function calibFail() {
+    calib = null;
+    clearInterval(calibCount);
+    stageMsg('calibragem sem resposta — mic ativo?', 4000);
+    calibMsg.textContent = 'sem resposta — o mic está ativo?';
+  }
+  function startCalib() {
+    if (calib) return;
+    calib = {};
+    calibCountdown('🤫 fique em silêncio…', 3);
+    calibMsg.textContent = '1/2 — medindo o ruído…';
+    send({ type: 'calibrate', stage: 'noise' });
+    // servidor sem mic (--no-audio) não responde: destrava a UI
+    clearTimeout(calibT);
+    calibT = setTimeout(() => { if (calib) calibFail(); }, 15000);
+  }
+  btnCalib.addEventListener('click', startCalib);
+  function onCalib(msg) {
+    if (!calib) return;
+    clearTimeout(calibT);
+    calibT = setTimeout(() => { if (calib) calibFail(); }, 15000);
+    if (msg.stage === 'noise') {
+      calib.noise = msg.rms_db;
+      calibCountdown('📖 agora LEIA em voz normal…', 6);
+      calibMsg.textContent = '2/2 — medindo a voz…';
+      send({ type: 'calibrate', stage: 'speech' });
+      return;
+    }
+    const snr = msg.rms_db - calib.noise;
+    let v = 'níveis bons ✓';
+    if (msg.peak_db > -3) v = 'CLIPANDO — abaixa o ganho!';
+    else if (msg.peak_db < -18) v = 'baixo — sobe o ganho';
+    else if (snr < 25) v = 'muito ruído de fundo';
+    clearInterval(calibCount);
+    stageMsg(`voz ${msg.rms_db} dB · pico ${msg.peak_db} dB — ${v}`, 9000);
+    calibMsg.textContent =
+      `ruído ${calib.noise} dB · voz ${msg.rms_db} dB · pico ${msg.peak_db} dB — ${v}`;
+    calib = null;
+  }
+
+  const wpmSlider = document.getElementById('wpmSlider');
+  wpmSlider.addEventListener('input', () => {
+    autoWpm = parseInt(wpmSlider.value, 10);
+    document.getElementById('wpmVal').textContent = wpmSlider.value + ' ppm';
+    localStorage.setItem('prompter.wpm', wpmSlider.value);
+  });
+  document.getElementById('btnRestart').addEventListener('click', () => {
+    displayIdx = 0; cursor = 0;
+    send({ type: 'seek', index: 0 });
+  });
+
+  // "errei, volta": sempre pra um ponto de corte (início de frase/parágrafo)
+  function prevBoundary(list, from) {
+    let target = 0;
+    for (const s of list) { if (s <= from) target = s; else break; }
+    if (from - target < 2) {
+      let prev = 0;
+      for (const s of list) { if (s < target) prev = s; else break; }
+      target = prev;
+    }
+    return target;
+  }
+  function jumpTo(target) {
+    displayIdx = target; cursor = target; softAt = -1e9;
+    lastPaintTop = -1; paint();
+    send({ type: 'seek', index: target });
+    const m = document.getElementById('marker');
+    m.classList.add('flash');
+    setTimeout(() => m.classList.remove('flash'), 450);
+  }
+  document.getElementById('btnBackSent').addEventListener('click', () =>
+    jumpTo(prevBoundary(sentStarts, Math.round(displayIdx))));
+  document.getElementById('btnBackPar').addEventListener('click', () =>
+    jumpTo(prevBoundary(paraStarts, Math.round(displayIdx))));
+  // espelhos independentes: ↔ pra beam-splitter, ↕ pra tela montada invertida
+  let mirSX = 1, mirSY = 1;
+  function mirrorToggle(axis, btn) {
+    if (axis === 'h') mirSX = -mirSX; else mirSY = -mirSY;
+    const st = document.getElementById('stage');
+    st.style.setProperty('--sx', mirSX);
+    st.style.setProperty('--sy', mirSY);
+    btn.setAttribute('aria-pressed', (axis === 'h' ? mirSX : mirSY) < 0);
+  }
+  document.getElementById('btnMirrorH').addEventListener('click', e => mirrorToggle('h', e.currentTarget));
+  document.getElementById('btnMirrorV').addEventListener('click', e => mirrorToggle('v', e.currentTarget));
+
+  // tela cheia: entrar exige gesto do usuário (política do navegador) — por
+  // voz, tenta; se recusado, o próximo toque na tela ativa
+  let pendingFull = false;
+  function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function enterFull() {
+    const el = document.documentElement;
+    try {
+      const p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+      if (p && p.catch) p.catch(() => armPendingFull());
+    } catch (e) { armPendingFull(); }
+  }
+  function armPendingFull() {
+    pendingFull = true;
+    hint.textContent = 'toque na tela pra ativar a tela cheia';
+    hint.classList.remove('hidden');
+  }
+  function exitFull() {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  }
+  function toggleFull() { isFull() ? exitFull() : enterFull(); }
+  document.getElementById('btnFull').addEventListener('click', toggleFull);
+  // ao entrar em tela cheia, recolhe o painel de controles
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
+    document.addEventListener(ev, () => { if (isFull()) overlay.classList.remove('open'); });
+  }
+
+  // tela acesa durante o take (Wake Lock; re-adquire ao voltar do background)
+  let wakeLock = null;
+  async function acquireWake() {
+    try {
+      if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+    } catch (e) { /* sem suporte/permissão: segue sem */ }
+  }
+  acquireWake();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') acquireWake();
+  });
+  const fontSlider = document.getElementById('fontSlider');
+  fontSlider.addEventListener('input', () => {
+    document.documentElement.style.setProperty('--fs', fontSlider.value + 'px');
+    document.getElementById('fontVal').textContent = fontSlider.value + 'px';
+    localStorage.setItem('prompter.font', fontSlider.value);
+    measure(); lastPaintTop = -1; paint();
+    posY = targetY(); scrollVel = 0;
+    scroller.style.transform = `translateY(${posY}px)`;
+  });
+
+  const lineSlider = document.getElementById('lineSlider');
+  lineSlider.addEventListener('input', () => {
+    lineFrac = lineSlider.value / 100;
+    document.documentElement.style.setProperty('--line', lineSlider.value + 'vh');
+    document.getElementById('lineVal').textContent = lineSlider.value + '%';
+    localStorage.setItem('prompter.line', lineSlider.value);
+    posY = targetY(); scrollVel = 0;
+    scroller.style.transform = `translateY(${posY}px)`;
+  });
+
+  const widthSlider = document.getElementById('widthSlider');
+  widthSlider.addEventListener('input', () => {
+    document.documentElement.style.setProperty('--colw', widthSlider.value + 'vw');
+    document.getElementById('widthVal').textContent = widthSlider.value + '%';
+    localStorage.setItem('prompter.width', widthSlider.value);
+    measure(); lastPaintTop = -1; paint();
+    posY = targetY(); scrollVel = 0;
+    scroller.style.transform = `translateY(${posY}px)`;
+  });
+
+  // preferências lembradas por aparelho (iPad e PC podem ter ajustes diferentes)
+  for (const [key, slider] of [['prompter.font', fontSlider], ['prompter.line', lineSlider],
+                               ['prompter.width', widthSlider], ['prompter.wpm', wpmSlider]]) {
+    const saved = localStorage.getItem(key);
+    if (saved) { slider.value = saved; slider.dispatchEvent(new Event('input')); }
+  }
+
+  // ---- toque = overlay · arraste = reposicionar + seek ----
+  const stage = document.getElementById('stage');
+  let pStart = null, dragged = false;
+
+  function reanchor() {
+    // fica EXATAMENTE onde o usuário soltou — manual é soberano; os pontos
+    // de corte continuam nos botões/comandos de "voltar", onde fazem sentido
+    const want = readLineY() - posY;
+    let best = 0, bestD = Infinity;
+    for (let i = 0; i < tops.length; i++) {
+      const d = Math.abs(tops[i] - want);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    displayIdx = best; cursor = best; scrollVel = 0; softAt = -1e9;
+    lastPaintTop = -1; paint();
+    send({ type: 'seek', index: best });
+    manual = false;
+    if (auto) setStatus(paused ? 'paused' : 'auto');
+  }
+
+  stage.addEventListener('pointerdown', e => {
+    if (!wakeLock) acquireWake();  // Safari só concede após gesto do usuário
+    if (pendingFull) {
+      pendingFull = false;
+      hint.classList.add('hidden');
+      enterFull();
+      return;  // este toque foi consumido pela tela cheia
+    }
+    pStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+    dragged = false;
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!pStart) return;
+    if (!dragged && Math.abs(e.clientY - pStart.y) > 10) {
+      dragged = true; manual = true;
+      setStatus('manual');
+      overlay.classList.remove('open');
+    }
+    if (dragged) {
+      posY += e.movementY * mirSY;  // com a tela espelhada, o gesto inverte junto
+      scroller.style.transform = `translateY(${posY}px)`;
+    }
+  });
+  stage.addEventListener('pointerup', e => {
+    if (!pStart) return;
+    const quick = performance.now() - pStart.t < 350;
+    if (!dragged && quick) overlay.classList.toggle('open');
+    else if (dragged) reanchor();
+    pStart = null; dragged = false;
+  });
+
+  let wheelTimer = null;
+  stage.addEventListener('wheel', e => {
+    manual = true;
+    if (!wheelTimer) setStatus('manual');
+    posY -= e.deltaY * mirSY;
+    scroller.style.transform = `translateY(${posY}px)`;
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(() => { wheelTimer = null; reanchor(); }, 450);
+  }, { passive: true });
+
+  addEventListener('resize', () => {
+    measure(); lastPaintTop = -1; paint();
+    posY = targetY(); scrollVel = 0;
+    scroller.style.transform = `translateY(${posY}px)`;
+  });
+
+  // ---- init ----
+  loadDevices();
+  loadList().then(connect);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Normalize line endings: LF in the repo, native on checkout
+* text=auto
+
+# Binary files recorded takes might reference (never in-repo, but be safe)
+*.wav binary
