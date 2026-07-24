@@ -348,8 +348,9 @@ async def handle_command(ws: WebSocket, msg: dict):
         hub._rec_stop()
     elif t == "set_device" and hub.mic:
         if hub.recorder:
+            # código, não frase: a view traduz (err_rec_active no catálogo)
             await ws.send_text(json.dumps(
-                {"type": "device", "error": "corta a gravação antes de trocar o mic"}))
+                {"type": "device", "error": "rec_active"}))
             return
         try:
             hub.mic.switch(int(msg.get("index", -1)))

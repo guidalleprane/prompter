@@ -343,15 +343,158 @@
 
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const LABELS = {
-    tracking: 'seguindo a voz',
-    lost: 'improviso — congelado',
-    silence: 'aguardando voz',
-    paused: 'pausado',
-    manual: 'manual',
-    auto: 'rolagem automática',
-    offline: 'sem conexão',
+  // ---- idiomas da UI ----
+  // o idioma vem do servidor (/api/status, definido por --language); o
+  // catálogo pt é a fonte de verdade das chaves — en cai pro pt se faltar
+  const I18N = {
+    pt: {
+      st_tracking: 'seguindo a voz',
+      st_lost: 'improviso — congelado',
+      st_silence: 'aguardando voz',
+      st_paused: 'pausado',
+      st_manual: 'manual',
+      st_auto: 'rolagem automática',
+      st_offline: 'sem conexão',
+      hint_idle: 'toque = controles  ·  arraste = reposicionar',
+      wpm: 'ppm',
+      rec_on: '● gravando',
+      rec_saved: '✔ take salvo · {n} marcador(es)',
+      rec_saved_hint: 'salvo: {file}.wav ({dur}) · {n} marcador(es) em .edl/.csv',
+      err_rec_active: 'corta a gravação antes de trocar o mic',
+      speed_toast: 'velocidade: {v} ppm',
+      paused_toast: '⏸ pausado',
+      resumed_toast: '▶ seguindo',
+      auto_on: '⟳ rolagem automática · {v} ppm',
+      auto_off: '🎙 seguindo a voz',
+      no_scripts: 'nenhum roteiro em roteiros/',
+      script_toast: 'roteiro: {name}',
+      no_inputs: 'sem entradas de áudio',
+      calib_quiet: '🤫 fique em silêncio…',
+      calib_read: '📖 agora LEIA em voz normal…',
+      calib_1: '1/2 — medindo o ruído…',
+      calib_2: '2/2 — medindo a voz…',
+      calib_dead_stage: 'calibragem sem resposta — mic ativo?',
+      calib_dead: 'sem resposta — o mic está ativo?',
+      calib_ok: 'níveis bons ✓',
+      calib_clip: 'CLIPANDO — abaixa o ganho!',
+      calib_low: 'baixo — sobe o ganho',
+      calib_noisy: 'muito ruído de fundo',
+      calib_stage: 'voz {v} dB · pico {p} dB — {verdict}',
+      calib_result: 'ruído {noise} dB · voz {v} dB · pico {p} dB — {verdict}',
+      calib_idle: 'nível do mic: ruído, voz e clip',
+      tap_full: 'toque na tela pra ativar a tela cheia',
+      btn_pause: 'pausar', btn_resume: 'retomar',
+      btn_rec: 'gravar', btn_sentence: 'frase', btn_paragraph: 'parágrafo',
+      btn_top: 'topo', btn_mirror_h: 'espelho ↔', btn_mirror_v: 'espelho ↕',
+      btn_auto: 'auto', btn_calib: 'calibrar',
+      a_script: 'Roteiro', a_full: 'Tela cheia', a_font: 'Tamanho da fonte',
+      a_line: 'Posição da linha de leitura', a_width: 'Largura da coluna',
+      a_auto: 'Rolagem automática', a_wpm: 'Velocidade da rolagem automática',
+      a_mic: 'Entrada de áudio', a_calib: 'Calibrar áudio',
+      a_rec: 'Gravar áudio do take',
+      a_pause: 'Pausar acompanhamento', a_resume: 'Retomar acompanhamento',
+      a_back_sent: 'Voltar frase', a_back_par: 'Voltar parágrafo',
+      a_top: 'Voltar ao topo',
+      a_mir_h: 'Espelhar horizontal', a_mir_v: 'Espelhar vertical',
+    },
+    en: {
+      st_tracking: 'following your voice',
+      st_lost: 'improvising — frozen',
+      st_silence: 'waiting for voice',
+      st_paused: 'paused',
+      st_manual: 'manual',
+      st_auto: 'auto-scroll',
+      st_offline: 'offline',
+      hint_idle: 'tap = controls  ·  drag = reposition',
+      wpm: 'wpm',
+      rec_on: '● recording',
+      rec_saved: '✔ take saved · {n} marker(s)',
+      rec_saved_hint: 'saved: {file}.wav ({dur}) · {n} marker(s) in .edl/.csv',
+      err_rec_active: 'stop the recording before switching mics',
+      speed_toast: 'speed: {v} wpm',
+      paused_toast: '⏸ paused',
+      resumed_toast: '▶ following',
+      auto_on: '⟳ auto-scroll · {v} wpm',
+      auto_off: '🎙 following your voice',
+      no_scripts: 'no scripts in roteiros/',
+      script_toast: 'script: {name}',
+      no_inputs: 'no audio inputs',
+      calib_quiet: '🤫 stay quiet…',
+      calib_read: '📖 now READ at normal volume…',
+      calib_1: '1/2 — measuring noise…',
+      calib_2: '2/2 — measuring voice…',
+      calib_dead_stage: 'calibration got no reply — is the mic on?',
+      calib_dead: 'no reply — is the mic on?',
+      calib_ok: 'levels look good ✓',
+      calib_clip: 'CLIPPING — lower the gain!',
+      calib_low: 'low — raise the gain',
+      calib_noisy: 'too much background noise',
+      calib_stage: 'voice {v} dB · peak {p} dB — {verdict}',
+      calib_result: 'noise {noise} dB · voice {v} dB · peak {p} dB — {verdict}',
+      calib_idle: 'mic level: noise, voice and clip',
+      tap_full: 'tap the screen to enter fullscreen',
+      btn_pause: 'pause', btn_resume: 'resume',
+      btn_rec: 'record', btn_sentence: 'sentence', btn_paragraph: 'paragraph',
+      btn_top: 'top', btn_mirror_h: 'mirror ↔', btn_mirror_v: 'mirror ↕',
+      btn_auto: 'auto', btn_calib: 'calibrate',
+      a_script: 'Script', a_full: 'Fullscreen', a_font: 'Font size',
+      a_line: 'Reading line position', a_width: 'Column width',
+      a_auto: 'Auto-scroll', a_wpm: 'Auto-scroll speed',
+      a_mic: 'Audio input', a_calib: 'Calibrate audio',
+      a_rec: 'Record take audio',
+      a_pause: 'Pause tracking', a_resume: 'Resume tracking',
+      a_back_sent: 'Back one sentence', a_back_par: 'Back one paragraph',
+      a_top: 'Back to the top',
+      a_mir_h: 'Mirror horizontally', a_mir_v: 'Mirror vertically',
+    },
   };
+  let LANG = 'pt', L = I18N.pt;
+
+  function t(key, vars) {
+    let s = L[key] ?? I18N.pt[key];
+    if (s == null) return key;
+    if (vars) for (const k in vars) s = s.split('{' + k + '}').join(vars[k]);
+    return s;
+  }
+
+  function applyI18n() {
+    document.documentElement.lang = LANG === 'pt' ? 'pt-BR' : LANG;
+    hint.textContent = t('hint_idle');
+    const lbl = (id, key) => {
+      const el = document.querySelector('#' + id + ' .lbl');
+      if (el) el.textContent = t(key);
+    };
+    lbl('btnRec', 'btn_rec'); lbl('btnBackSent', 'btn_sentence');
+    lbl('btnBackPar', 'btn_paragraph'); lbl('btnRestart', 'btn_top');
+    lbl('btnMirrorH', 'btn_mirror_h'); lbl('btnMirrorV', 'btn_mirror_v');
+    document.getElementById('btnAuto').textContent = t('btn_auto');
+    document.getElementById('btnCalib').textContent = t('btn_calib');
+    const aria = (id, key) => document.getElementById(id).setAttribute('aria-label', t(key));
+    aria('scriptSel', 'a_script'); aria('fontSlider', 'a_font');
+    aria('lineSlider', 'a_line'); aria('widthSlider', 'a_width');
+    aria('btnAuto', 'a_auto'); aria('wpmSlider', 'a_wpm');
+    aria('micSel', 'a_mic'); aria('btnCalib', 'a_calib');
+    aria('btnRec', 'a_rec'); aria('btnBackSent', 'a_back_sent');
+    aria('btnBackPar', 'a_back_par'); aria('btnRestart', 'a_top');
+    aria('btnMirrorH', 'a_mir_h'); aria('btnMirrorV', 'a_mir_v');
+    const full = document.getElementById('btnFull');
+    full.setAttribute('aria-label', t('a_full'));
+    full.setAttribute('title', t('a_full'));
+    document.getElementById('wpmVal').textContent =
+      document.getElementById('wpmSlider').value + ' ' + t('wpm');
+    document.getElementById('calibMsg').textContent = t('calib_idle');
+    setPauseUI(paused);
+    setStatus(state);
+  }
+
+  async function initLang() {
+    try {
+      const s = await (await fetch('/api/status')).json();
+      LANG = s.language || 'pt';
+    } catch (e) { /* servidor fora: fica no pt até reconectar */ }
+    L = I18N[LANG] || I18N.pt;
+    applyI18n();
+  }
 
   // ---- estado ----
   let spans = [], tops = [];
@@ -375,7 +518,8 @@
   function setStatus(s) {
     state = s;
     statusEl.className = 'state-' + s;
-    statusText.textContent = LABELS[s] || s;
+    const k = 'st_' + s;
+    statusText.textContent = L[k] ?? I18N.pt[k] ?? s;
   }
 
   // ---- roteiro ----
@@ -541,17 +685,22 @@
       }
       if (msg.type === 'rec') {
         setRec(msg.on, 0);
-        if (msg.on) stageMsg('● gravando', 2000);
+        if (msg.on) stageMsg(t('rec_on'), 2000);
         else if (msg.file) {
-          stageMsg(`✔ take salvo · ${msg.markers} marcador(es)`, 6000);
-          flashHint(`salvo: ${msg.file}.wav (${fmtTime(msg.dur || 0)}) · ${msg.markers} marcador(es) em .edl/.csv`, 8000);
+          stageMsg(t('rec_saved', { n: msg.markers }), 6000);
+          flashHint(t('rec_saved_hint',
+            { file: msg.file, dur: fmtTime(msg.dur || 0), n: msg.markers }), 8000);
         }
         return;
       }
       if (msg.type === 'calib') { onCalib(msg); return; }
       if (msg.type === 'script') { onVoiceScript(msg.name); return; }
       if (msg.type === 'device') {
-        if (msg.error) { stageMsg('⚠ ' + msg.error, 4000); loadDevices(); }
+        // erros conhecidos chegam como código (err_*) e são traduzidos aqui
+        if (msg.error) {
+          stageMsg('⚠ ' + (L['err_' + msg.error] ?? I18N.pt['err_' + msg.error] ?? msg.error), 4000);
+          loadDevices();
+        }
         else {
           stageMsg('🎤 ' + msg.name, 2500);
           if (msg.index != null) micSel.value = String(msg.index);
@@ -573,11 +722,11 @@
           wpmSlider.value = Math.max(60, Math.min(220,
             parseInt(wpmSlider.value, 10) + (msg.action === 'speed_up' ? 15 : -15)));
           wpmSlider.dispatchEvent(new Event('input'));
-          stageMsg(`velocidade: ${wpmSlider.value} ppm`, 1600);
+          stageMsg(t('speed_toast', { v: wpmSlider.value }), 1600);
           return;
         }
-        if (msg.action === 'pause') stageMsg('⏸ pausado', 1800);
-        else if (msg.action === 'resume') stageMsg('▶ seguindo', 1500);
+        if (msg.action === 'pause') stageMsg(t('paused_toast'), 1800);
+        else if (msg.action === 'resume') stageMsg(t('resumed_toast'), 1500);
         if (auto && (msg.action === 'pause' || msg.action === 'resume')) {
           // no auto os 'pos' são ignorados — sincroniza a pausa por aqui
           paused = msg.action === 'pause';
@@ -642,7 +791,7 @@
     });
     if (!names.length) {
       const o = document.createElement('option');
-      o.textContent = 'nenhum roteiro em roteiros/';
+      o.textContent = t('no_scripts');
       scriptSel.appendChild(o);
     } else if (names.includes(prev)) {
       scriptSel.value = prev;
@@ -682,7 +831,7 @@
     const r = await fetch('/api/scripts/' + encodeURIComponent(name));
     if (!r.ok) return;
     renderScript((await r.json()).text);
-    stageMsg('roteiro: ' + name, 2500);
+    stageMsg(t('script_toast', { name }), 2500);
   }
 
   // ---- controles ----
@@ -690,8 +839,8 @@
   const ICO_PLAY = '<path d="M7 5v14l12-7z" fill="currentColor" stroke="none"/>';
   function setPauseUI(p) {
     document.getElementById('pauseIco').innerHTML = p ? ICO_PLAY : ICO_PAUSE;
-    document.getElementById('pauseLbl').textContent = p ? 'retomar' : 'pausar';
-    btnPause.setAttribute('aria-label', p ? 'Retomar acompanhamento' : 'Pausar acompanhamento');
+    document.getElementById('pauseLbl').textContent = t(p ? 'btn_resume' : 'btn_pause');
+    btnPause.setAttribute('aria-label', t(p ? 'a_resume' : 'a_pause'));
   }
 
   btnPause.addEventListener('click', () => {
@@ -709,14 +858,14 @@
     if (auto) {
       manual = false;
       setStatus(paused ? 'paused' : 'auto');
-      stageMsg(`⟳ rolagem automática · ${wpmSlider.value} ppm`, 2000);
+      stageMsg(t('auto_on', { v: wpmSlider.value }), 2000);
     } else {
       // devolve o comando pra voz a partir de onde a rolagem parou
       const idx = Math.max(0, Math.min(Math.round(displayIdx), spans.length - 1));
       cursor = idx;
       send({ type: 'seek', index: idx });
       setStatus(paused ? 'paused' : 'silence');
-      stageMsg('🎙 seguindo a voz', 1800);
+      stageMsg(t('auto_off'), 1800);
     }
   }
   btnAuto.addEventListener('click', toggleAuto);
@@ -763,7 +912,7 @@
       micSel.innerHTML = '';
       if (!d.devices.length) {
         const o = document.createElement('option');
-        o.textContent = 'sem entradas de áudio';
+        o.textContent = t('no_inputs');
         micSel.appendChild(o);
         return;
       }
@@ -797,14 +946,14 @@
   function calibFail() {
     calib = null;
     clearInterval(calibCount);
-    stageMsg('calibragem sem resposta — mic ativo?', 4000);
-    calibMsg.textContent = 'sem resposta — o mic está ativo?';
+    stageMsg(t('calib_dead_stage'), 4000);
+    calibMsg.textContent = t('calib_dead');
   }
   function startCalib() {
     if (calib) return;
     calib = {};
-    calibCountdown('🤫 fique em silêncio…', 3);
-    calibMsg.textContent = '1/2 — medindo o ruído…';
+    calibCountdown(t('calib_quiet'), 3);
+    calibMsg.textContent = t('calib_1');
     send({ type: 'calibrate', stage: 'noise' });
     // servidor sem mic (--no-audio) não responde: destrava a UI
     clearTimeout(calibT);
@@ -817,27 +966,27 @@
     calibT = setTimeout(() => { if (calib) calibFail(); }, 15000);
     if (msg.stage === 'noise') {
       calib.noise = msg.rms_db;
-      calibCountdown('📖 agora LEIA em voz normal…', 6);
-      calibMsg.textContent = '2/2 — medindo a voz…';
+      calibCountdown(t('calib_read'), 6);
+      calibMsg.textContent = t('calib_2');
       send({ type: 'calibrate', stage: 'speech' });
       return;
     }
     const snr = msg.rms_db - calib.noise;
-    let v = 'níveis bons ✓';
-    if (msg.peak_db > -3) v = 'CLIPANDO — abaixa o ganho!';
-    else if (msg.peak_db < -18) v = 'baixo — sobe o ganho';
-    else if (snr < 25) v = 'muito ruído de fundo';
+    let v = t('calib_ok');
+    if (msg.peak_db > -3) v = t('calib_clip');
+    else if (msg.peak_db < -18) v = t('calib_low');
+    else if (snr < 25) v = t('calib_noisy');
     clearInterval(calibCount);
-    stageMsg(`voz ${msg.rms_db} dB · pico ${msg.peak_db} dB — ${v}`, 9000);
-    calibMsg.textContent =
-      `ruído ${calib.noise} dB · voz ${msg.rms_db} dB · pico ${msg.peak_db} dB — ${v}`;
+    stageMsg(t('calib_stage', { v: msg.rms_db, p: msg.peak_db, verdict: v }), 9000);
+    calibMsg.textContent = t('calib_result',
+      { noise: calib.noise, v: msg.rms_db, p: msg.peak_db, verdict: v });
     calib = null;
   }
 
   const wpmSlider = document.getElementById('wpmSlider');
   wpmSlider.addEventListener('input', () => {
     autoWpm = parseInt(wpmSlider.value, 10);
-    document.getElementById('wpmVal').textContent = wpmSlider.value + ' ppm';
+    document.getElementById('wpmVal').textContent = wpmSlider.value + ' ' + t('wpm');
     localStorage.setItem('prompter.wpm', wpmSlider.value);
   });
   document.getElementById('btnRestart').addEventListener('click', () => {
@@ -893,7 +1042,7 @@
   }
   function armPendingFull() {
     pendingFull = true;
-    hint.textContent = 'toque na tela pra ativar a tela cheia';
+    hint.textContent = t('tap_full');
     hint.classList.remove('hidden');
   }
   function exitFull() {
@@ -1023,6 +1172,7 @@
   });
 
   // ---- init ----
+  initLang();
   loadDevices();
   loadList().then(connect);
   requestAnimationFrame(loop);

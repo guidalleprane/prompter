@@ -171,7 +171,6 @@ rate matches on both (set Windows and the DAW to 48 kHz). Disable Windows
 
 ## Roadmap
 
-- Translate the web view's UI strings (currently Portuguese)
 - QR code on startup to open the view
 
 ## License
