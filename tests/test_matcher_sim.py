@@ -19,7 +19,7 @@ class W:
 
 
 def main():
-    text = (Path(__file__).parent.parent / "roteiros" / "bras-cubas.md").read_text(encoding="utf-8")
+    text = (Path(__file__).parent.parent / "roteiros" / "lorem.md").read_text(encoding="utf-8")
     m = ScriptMatcher(text)
     toks = tokenize(text)
     print(f"{len(toks)} palavras no roteiro")
@@ -35,8 +35,8 @@ def main():
 
     # fala as primeiras 30 palavras, com erros de ASR no meio
     spoken = list(toks[:30])
-    spoken[5] = "imagem"  # erro leve (era "aquela")
-    spoken[12] = "xis"    # erro forte
+    spoken[5] = "imagem"  # erro de ASR (era "consectetur")
+    spoken[12] = "xis"    # erro forte (era "incididunt")
     st = None
     for i in range(0, 30, 3):
         st = m.feed(speak(spoken[i : i + 3]))

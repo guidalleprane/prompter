@@ -61,8 +61,8 @@ def main():
 
     # 3. TakeLog: tempos relativos ao início do WAV, dedupe de clip, export
     log = TakeLog(t0=100.0)
-    log.add(102.5, "retake", "algum tempo hesitei")
-    log.add(110.0, "volta", "suposto o uso")
+    log.add(102.5, "retake", "lorem ipsum dolor")
+    log.add(110.0, "volta", "ut enim ad minim")
     log.add(115.0, "clip")
     log.add(115.4, "clip")   # <1s do anterior: deduplicado
     log.add(117.0, "clip")
@@ -71,14 +71,14 @@ def main():
 
     csv_text = (tmp / "take.csv").read_text(encoding="utf-8-sig")
     results.append(check("csv tem retake em 2.5s com trecho",
-                         "2.500" in csv_text and "algum tempo hesitei" in csv_text))
+                         "2.500" in csv_text and "lorem ipsum dolor" in csv_text))
     edl = (tmp / "take.edl").read_text(encoding="utf-8")
     results.append(check("edl: timecode com offset de 1h e cor por tipo",
                          "01:00:02:12" in edl and "ResolveColorRed" in edl
                          and "ResolveColorPurple" in edl and "FCM: NON-DROP FRAME" in edl))
 
     # 4. hook de retake do matcher dispara na repetição de take
-    text = (Path(__file__).parent.parent / "roteiros" / "bras-cubas.md").read_text(encoding="utf-8")
+    text = (Path(__file__).parent.parent / "roteiros" / "lorem.md").read_text(encoding="utf-8")
     toks = tokenize(text)
     m = ScriptMatcher(text)
     jumps = []

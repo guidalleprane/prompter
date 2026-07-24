@@ -221,9 +221,9 @@ def main():
                          actions == [] and d.has_pending and d.poll() == "script_next"))
 
     d = CommandDetector()
-    actions, _ = d.feed(speak(["prompter", "roteiro", "do", "bras", "cubas"]))
-    results.append(check("'roteiro do bras cubas': captura o nome",
-                         actions == [] and d.poll() == "script:bras cubas"))
+    actions, _ = d.feed(speak(["prompter", "roteiro", "do", "lorem", "ipsum"]))
+    results.append(check("'roteiro do lorem ipsum': captura o nome",
+                         actions == [] and d.poll() == "script:lorem ipsum"))
 
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "roteiro", "anterior"]))
@@ -238,9 +238,9 @@ def main():
                          actions == ["script:drone"] and len(passthrough) == 3))
 
     # 15. fronteiras do matcher: back_paragraph volta pro início do parágrafo
-    text = (Path(__file__).parent.parent / "roteiros" / "bras-cubas.md").read_text(encoding="utf-8")
+    text = (Path(__file__).parent.parent / "roteiros" / "lorem.md").read_text(encoding="utf-8")
     m = ScriptMatcher(text)
-    m.seek(60)  # meio do segundo parágrafo (que começa em 46)
+    m.seek(60)  # meio do segundo parágrafo (que começa em 45)
     m.back_paragraph()
     results.append(check(f"back_paragraph de 60 -> {m.cursor} (início de parágrafo)",
                          m.cursor in m.para_starts and m.cursor <= 60))

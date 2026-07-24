@@ -18,7 +18,7 @@ class W:
 
 
 def main():
-    text = (Path(__file__).parent.parent / "roteiros" / "bras-cubas.md").read_text(encoding="utf-8")
+    text = (Path(__file__).parent.parent / "roteiros" / "lorem.md").read_text(encoding="utf-8")
     toks = tokenize(text)
     m = ScriptMatcher(text)
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import websockets
 
-SCRIPT = Path(__file__).parent.parent / "roteiros" / "bras-cubas.md"
+SCRIPT = Path(__file__).parent.parent / "roteiros" / "lorem.md"
 
 
 async def main():

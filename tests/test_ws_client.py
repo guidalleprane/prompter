@@ -20,7 +20,7 @@ async def main():
                 if msg["type"] == "pos":
                     return msg
 
-        await send({"type": "load", "name": "bras-cubas"})
+        await send({"type": "load", "name": "lorem"})
         pos = await recv_pos()
         assert pos["cursor"] == 0, pos
         print(f"[ok] load: {pos}")

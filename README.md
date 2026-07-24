@@ -75,7 +75,7 @@ paused). In Portuguese:
 - **"prompter, espelha a tela"** / **"espelho vertical"** — mirrors (↔/↕)
 - **"prompter, mais rápido"** / **"aumenta a velocidade"** / **"devagar"** —
   auto-scroll speed
-- **"prompter, roteiro bras cubas"** — switch scripts by name (fuzzy-matched
+- **"prompter, roteiro lorem"** — switch scripts by name (fuzzy-matched
   against the files); bare **"roteiro"** cycles to the next,
   **"roteiro anterior"** goes back
 
@@ -139,8 +139,7 @@ raise/lower the interface gain or treat the room noise.
 ## Scripts
 
 `.md` or `.txt` files in the `roteiros/` folder, plain text, paragraphs
-separated by a blank line. A public-domain example is included
-(Machado de Assis).
+separated by a blank line. A lorem-ipsum example is included.
 
 ## How it works
 

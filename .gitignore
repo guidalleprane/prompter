@@ -10,6 +10,6 @@ __pycache__/
 # Recordings (user takes, potentially large)
 gravacoes/
 
-# Personal scripts — only the public-domain example is tracked
+# Personal scripts — only the bundled example is tracked
 roteiros/*
-!roteiros/bras-cubas.md
+!roteiros/lorem.md
