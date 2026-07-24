@@ -1,6 +1,6 @@
-"""Valida eventos novos: level (VU) e scripts_changed (recarga).
+"""Validates the level (VU) and scripts_changed (reload) events.
 
-Roda com o servidor no ar: uv run python tests/test_ws_events.py
+Run with the server up: uv run python tests/test_ws_events.py
 """
 
 import asyncio
@@ -19,7 +19,6 @@ async def main():
         got_level = False
         got_changed = False
 
-        # dispara uma edição no roteiro (mtime) daqui a pouco
         async def touch():
             await asyncio.sleep(0.5)
             os.utime(SCRIPT, (time.time(), time.time()))
@@ -39,9 +38,9 @@ async def main():
                 got_changed = True
                 print(f"[ok] scripts_changed: {msg['names']}")
 
-        assert got_level, "nenhum evento level recebido"
-        assert got_changed, "nenhum evento scripts_changed recebido"
-        print("eventos ok")
+        assert got_level, "no level event received"
+        assert got_changed, "no scripts_changed event received"
+        print("events ok")
 
 
 if __name__ == "__main__":

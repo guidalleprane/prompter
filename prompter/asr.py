@@ -1,9 +1,9 @@
-"""ASR em janela deslizante com local agreement.
+"""Sliding-window ASR with local agreement.
 
-Re-transcreve os últimos ~6s a cada tick (~150ms). Uma palavra é *confirmada*
-quando aparece com o mesmo texto e ~mesmo timestamp em duas passadas
-consecutivas E termina antes da borda da janela (o modelo ainda pode mudar
-de ideia sobre a cauda).
+Re-transcribes the last ~6 s on every tick (~150 ms). A word is *confirmed*
+once it shows up with the same text and ~same timestamp in two consecutive
+passes AND ends before the window's edge (the model may still change its
+mind about the tail).
 """
 
 import os
@@ -16,11 +16,12 @@ from pathlib import Path
 
 
 def _add_nvidia_dll_dirs():
-    """Os wheels nvidia-* instalam as DLLs (cublas/cudnn) fora do PATH.
+    """The nvidia-* wheels install cublas/cudnn DLLs outside PATH.
 
-    add_dll_directory não basta: o ctranslate2 carrega cublas/cudnn em runtime
-    via LoadLibrary, que usa a ordem de busca clássica — precisa estar no PATH.
-    (O load do modelo funciona sem isso; só a 1ª transcrição com fala quebra.)
+    add_dll_directory alone is not enough: ctranslate2 loads cublas/cudnn at
+    runtime via LoadLibrary, which uses the classic search order — they must
+    be on PATH. (Model load works without this; the first transcription with
+    actual speech is what breaks.)
     """
     if sys.platform != "win32":
         return
@@ -45,12 +46,12 @@ from .audio import SAMPLE_RATE, MicCapture  # noqa: E402
 @dataclass
 class HeardWord:
     text: str
-    start: float  # segundos absolutos desde o início da captura
+    start: float  # absolute seconds since capture started
     end: float
 
 
-# a última palavra da janela ainda pode ser revisada quando chegar mais áudio
-# (0,30 + tick 0,12: validados pela medição — mediana 0,63s tinha folga na GPU)
+# the window's last word may still be revised when more audio arrives
+# (0.30 + 0.12 tick: validated by measurement — 0.63 s median had headroom)
 TAIL_GUARD_S = 0.30
 
 
@@ -58,14 +59,14 @@ class StreamingASR(threading.Thread):
     def __init__(
         self,
         mic: MicCapture,
-        on_words,  # callback(list[HeardWord]) — chamado da thread do ASR
+        on_words,  # callback(list[HeardWord]) — called from the ASR thread
         model_size: str = "large-v3-turbo",
         language: str = "pt",
         tick_s: float = 0.12,
         window_s: float = 6.0,
         tail_guard_s: float = TAIL_GUARD_S,
         compute_type: str = "float16",
-        on_soft=None,  # callback(list[HeardWord]) — cauda AINDA não confirmada
+        on_soft=None,  # callback(list[HeardWord]) — not-yet-confirmed tail
     ):
         super().__init__(daemon=True, name="asr")
         self.mic = mic
@@ -82,7 +83,7 @@ class StreamingASR(threading.Thread):
         self._quit = threading.Event()
         self._confirmed_until = 0.0
         self._prev_pass: list[HeardWord] = []
-        # latência fim-da-palavra-falada -> confirmação (relógio de áudio)
+        # spoken-word-end -> confirmation latency (audio clock)
         self._lags: deque = deque(maxlen=200)
         self._lag_since_report = 0
 
@@ -94,21 +95,21 @@ class StreamingASR(threading.Thread):
             model = WhisperModel(self.model_size, device="cuda", compute_type=self.compute_type)
             self.device_used = f"cuda/{self.compute_type}"
             return model
-        except Exception as exc:  # sem CUDA utilizável → CPU ainda funciona, mais lento
-            print(f"[asr] CUDA indisponivel ({exc}); usando CPU int8")
+        except Exception as exc:  # no usable CUDA → CPU still works, slower
+            print(f"[asr] CUDA unavailable ({exc}); using CPU int8")
             model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
             self.device_used = "cpu/int8"
             return model
 
     def run(self):
         model = self._load_model()
-        # warmup: a 1ª transcrição real compila kernels (pode levar >20s a frio
-        # em GPU nova); melhor pagar isso agora do que na 1ª frase do usuário
+        # warmup: the first real transcription compiles kernels (>20 s cold
+        # on a new GPU) — better to pay that now than on the user's first line
         import numpy as np
 
         noise = (0.05 * np.random.default_rng(0).standard_normal(SAMPLE_RATE)).astype("float32")
         list(model.transcribe(noise, language=self.language, beam_size=1, vad_filter=False)[0])
-        print(f"[asr] modelo {self.model_size} pronto em {self.device_used}")
+        print(f"[asr] model {self.model_size} ready on {self.device_used}")
 
         errors = 0
         while not self._quit.is_set():
@@ -117,11 +118,11 @@ class StreamingASR(threading.Thread):
                 self._pass_once(model)
                 errors = 0
             except Exception as exc:
-                # uma passada ruim não pode matar o prompter inteiro
+                # one bad pass must not take the whole prompter down
                 errors += 1
-                print(f"[asr] erro na passada ({exc}); seguindo")
+                print(f"[asr] pass failed ({exc}); continuing")
                 if errors >= 5:
-                    print("[asr] 5 erros seguidos — recarregando o modelo")
+                    print("[asr] 5 errors in a row — reloading the model")
                     model = self._load_model()
                     errors = 0
             elapsed = time.monotonic() - t0
@@ -152,13 +153,13 @@ class StreamingASR(threading.Thread):
         new_confirmed = []
         for w in words:
             if w.end > window_end_abs - self.tail_guard_s:
-                break  # cauda instável — espera mais áudio
+                break  # unstable tail — wait for more audio
             if w.start < self._confirmed_until - 0.05:
-                continue  # já emitida numa passada anterior
+                continue  # already emitted by a previous pass
             if self._appeared_in_prev(w):
                 new_confirmed.append(w)
             else:
-                break  # agreement é prefixo: para no primeiro desacordo
+                break  # agreement is a prefix: stop at the first mismatch
 
         self._prev_pass = words
         if new_confirmed:
@@ -170,13 +171,13 @@ class StreamingASR(threading.Thread):
             if self._lag_since_report >= 25:
                 self._lag_since_report = 0
                 ls = sorted(self._lags)
-                print(f"[lat] confirmacao: mediana {ls[len(ls) // 2]:.2f}s | "
+                print(f"[lat] confirm: median {ls[len(ls) // 2]:.2f}s | "
                       f"p95 {ls[int(len(ls) * 0.95)]:.2f}s | "
                       f"min {ls[0]:.2f}s (n={len(ls)})")
             self.on_words(new_confirmed)
         if self.on_soft is not None:
-            # cauda ainda instável (depois do prefixo confirmado): alimenta a
-            # rolagem especulativa da view, que corrige sozinha se for revisada
+            # still-unstable tail (past the confirmed prefix): feeds the
+            # view's speculative scrolling, which self-corrects on revision
             soft = [w for w in words if w.end > self._confirmed_until]
             if soft:
                 self.on_soft(soft)

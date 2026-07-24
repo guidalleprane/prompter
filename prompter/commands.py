@@ -1,10 +1,10 @@
-"""Voice commands with a fluent grammar: "prompter, volta o parágrafo".
+"""Voice commands with a fluent grammar: "prompter, back to the paragraph".
 
 After the wake word, words are canonicalized (synonyms + fuzzy matching),
 articles/prepositions are dropped, and the resulting sequence is matched
-against phrase patterns — so "pula a frase", "avança pro parágrafo final"
-or "skip to the last paragraph" work the way people actually speak. Words
-consumed by a command never reach the matcher.
+against phrase patterns — so "skip the sentence", "make the font bigger"
+and their equivalents in any locale work the way people actually speak.
+Words consumed by a command never reach the matcher.
 
 Everything language-specific (fillers, synonyms, patterns) lives in
 prompter/locales/ — one module per language.
@@ -27,8 +27,8 @@ class CommandDetector:
         self._collecting = False
         self._buffer: list[str] = []
         self._last_end = 0.0  # audio-time of the command's last useful word
-        # "prompter, roteiro <name>": free capture of the script name
-        # (outside the vocabulary)
+        # "prompter, script <name>": free capture of a name that is, by
+        # definition, outside the vocabulary
         self._script_mode = False
         self._name_words: list[str] = []
 
@@ -56,7 +56,7 @@ class CommandDetector:
     def _resolve_script(self) -> str:
         name = " ".join(self._name_words)
         if not name:
-            return "script_next"  # bare "prompter, roteiro": cycle to the next
+            return "script_next"  # bare "prompter, script": cycle to the next
         if name in self.locale.script_prev:
             return "script_prev"
         if name in self.locale.script_next:

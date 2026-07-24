@@ -1,4 +1,4 @@
-"""Casa as palavras ouvidas com o roteiro (fuzzy, janela local, aceita voltar)."""
+"""Matches heard words against the script (fuzzy, local window, accepts going back)."""
 
 import re
 import time
@@ -7,16 +7,16 @@ from collections import deque
 
 from rapidfuzz import fuzz
 
-# quanto a janela de busca olha pra trás/frente do cursor (em palavras)
+# how far the search window looks behind/ahead of the cursor (in words)
 BACK_WINDOW = 30
 FWD_WINDOW = 45
-TAIL = 5            # quantas palavras recentes usamos pra ancorar
-MIN_AVG = 0.72      # score médio mínimo pra aceitar um casamento
-MIN_GOOD = 3        # palavras da cauda com score alto
-JUMP_PENALTY = 12   # saltos grandes exigem casamento melhor
-LOST_AFTER_S = 2.5  # falando sem casar por esse tempo → "improvisando"
-RESTART_GAP_S = 0.7     # pausa na fala que sugere "errei, vou repetir"
-RESTART_WINDOW_S = 2.5  # por quanto tempo depois da pausa a volta fica agressiva
+TAIL = 5            # how many recent words anchor the match
+MIN_AVG = 0.72      # minimum mean score to accept a match
+MIN_GOOD = 3        # tail words that must score high
+JUMP_PENALTY = 12   # long jumps demand a better match
+LOST_AFTER_S = 2.5  # speaking without matching for this long → "improvising"
+RESTART_GAP_S = 0.7     # speech pause that suggests "I slipped, let me redo"
+RESTART_WINDOW_S = 2.5  # how long after the pause the go-back stays aggressive
 
 
 def normalize(token: str) -> str:
@@ -26,7 +26,7 @@ def normalize(token: str) -> str:
 
 
 def tokenize(text: str) -> list[str]:
-    """Tokenização compartilhada com a view: split por whitespace do texto cru."""
+    """Tokenization shared with the view: whitespace split of the raw text."""
     return [w for w in re.split(r"\s+", text) if w]
 
 
@@ -34,7 +34,7 @@ SENT_END_RE = re.compile(r"[.!?…]['\")\]]*$")
 
 
 def boundaries(text: str) -> tuple[list[int], list[int]]:
-    """Índices de início de frase e de parágrafo (pontos de corte da edição)."""
+    """Sentence-start and paragraph-start indices (the edit's cut points)."""
     sent, para = [], []
     idx = 0
     for par in re.split(r"\n\s*\n", text):
@@ -55,21 +55,21 @@ class ScriptMatcher:
         self.tokens = tokenize(text)
         self.norm = [normalize(t) for t in self.tokens]
         self.sent_starts, self.para_starts = boundaries(text)
-        self.cursor = 0  # índice da próxima palavra a ser falada
+        self.cursor = 0  # index of the next word to be spoken
         self.heard: deque = deque(maxlen=8)  # (norm_text, end_time)
         self.last_match_at = time.monotonic()
         self.state = "silence"  # tracking | lost | silence
-        self._last_heard_end: float | None = None  # relógio de áudio
-        self._restart_until = -1.0  # janela pós-pausa de volta agressiva
+        self._last_heard_end: float | None = None  # audio clock
+        self._restart_until = -1.0  # post-pause window of aggressive go-back
         self._now_audio = 0.0
-        # callback(tempo_audio, indice) quando o casamento aceita uma volta
-        # grande — é a detecção de retake, usada pelos marcadores de gravação
+        # callback(audio_time, index) when a match accepts a long jump back —
+        # that is retake detection, used by the recording markers
         self.on_jump = None
 
     def feed(self, words) -> dict:
-        """Recebe HeardWords confirmadas; retorna o estado pra broadcast."""
+        """Takes confirmed HeardWords; returns the state for broadcast."""
         if words:
-            # pausa na fala arma a janela de "provável repetição de take"
+            # a pause in speech arms the "likely take repetition" window
             if (self._last_heard_end is not None
                     and words[0].start - self._last_heard_end >= RESTART_GAP_S):
                 self._restart_until = words[0].start + RESTART_WINDOW_S
@@ -98,7 +98,7 @@ class ScriptMatcher:
         self._restart_until = -1.0
 
     def _prev_boundary(self, starts: list[int], from_idx: int) -> int:
-        """Último início ≤ from_idx; se já estamos no começo dele, o anterior."""
+        """Last start ≤ from_idx; if already at its beginning, the one before."""
         target = 0
         for s in starts:
             if s <= from_idx:
@@ -122,7 +122,7 @@ class ScriptMatcher:
         self.seek(self._prev_boundary(self.para_starts, self.cursor))
 
     def _strict_prev(self, starts: list[int], from_idx: int) -> int:
-        """Início ANTERIOR ao bloco atual (não o início do atual)."""
+        """Start BEFORE the current block (not the current block's start)."""
         cur = 0
         for s in starts:
             if s <= from_idx:
@@ -158,7 +158,7 @@ class ScriptMatcher:
         self.to_end()
 
     def to_end(self):
-        """Início do último parágrafo — pronto pra ler o encerramento."""
+        """Start of the last paragraph — ready to read the outro."""
         if self.para_starts:
             self.seek(self.para_starts[-1])
 
@@ -171,7 +171,7 @@ class ScriptMatcher:
         }
 
     def _speed(self) -> float:
-        """Palavras/segundo estimadas das últimas confirmações."""
+        """Estimated words/second from the latest confirmations."""
         if len(self.heard) < 3:
             return 0.0
         ts = [t for _, t in self.heard]
@@ -181,12 +181,12 @@ class ScriptMatcher:
         return min(6.0, (len(ts) - 1) / span)
 
     def probe(self, texts: list[str]) -> int | None:
-        """Cursor especulativo da cauda AINDA NÃO CONFIRMADA do ASR.
+        """Speculative cursor from the ASR's NOT-YET-CONFIRMED tail.
 
-        Sem estado e só pra frente: alimenta a rolagem da view (que corrige
-        sozinha se a cauda for revisada). O cursor real, os comandos e os
-        marcadores continuam esperando confirmação — aqui o critério é mais
-        frouxo de propósito.
+        Stateless and forward-only: it feeds the view's scrolling (which
+        self-corrects if the tail gets revised). The real cursor, commands
+        and markers still wait for confirmation — the bar here is looser
+        on purpose.
         """
         tail = [normalize(t) for t in texts]
         tail = [t for t in tail if t][-TAIL:]
@@ -194,8 +194,8 @@ class ScriptMatcher:
             return None
         lo = self.cursor
         hi = min(len(self.norm) - 1, self.cursor + 20)
-        # o avanço não pode ser maior do que o que foi OUVIDO (+ folga da
-        # latência de confirmação) — senão palavra não falada sobe na tela
+        # never advance more than what was HEARD (+ confirmation-latency
+        # slack) — otherwise unspoken words crawl up the screen
         max_adv = len(tail) + 2
         best_j, best = -1, 0.0
         for j in range(lo, hi + 1):
@@ -208,8 +208,8 @@ class ScriptMatcher:
                     scores.append(0.0)
                     continue
                 scores.append(fuzz.ratio(heard, self.norm[sj]) / 100.0)
-            # a ÚLTIMA palavra ouvida ancora o alvo: sem ela casar bem, o
-            # resto é extrapolação — e extrapolação aqui vira texto subindo
+            # the LAST heard word anchors the target: without it matching
+            # well, the rest is extrapolation — which turns into text climbing
             if scores[0] < 0.8:
                 continue
             avg = sum(scores) / len(scores)
@@ -221,8 +221,8 @@ class ScriptMatcher:
     def _try_match(self) -> bool:
         if self._match_continuation():
             return True
-        # continuação falhou: pode ser "errei, repete" — detector dedicado, que
-        # reage em 3 palavras em vez de esperar a cauda longa se renovar
+        # continuation failed: may be "slipped, redoing" — a dedicated
+        # detector that reacts in 3 words instead of waiting the long tail out
         return self._match_repetition()
 
     def _match_continuation(self) -> bool:
@@ -235,7 +235,7 @@ class ScriptMatcher:
         best_j, best_score = -1, 0.0
 
         for j in range(lo, hi + 1):
-            # alinha a cauda ouvida terminando na palavra j do roteiro
+            # align the heard tail so it ends on script word j
             scores = []
             for k, heard in enumerate(reversed(tail)):
                 sj = j - k
@@ -247,7 +247,7 @@ class ScriptMatcher:
             good = sum(1 for s in scores if s >= 0.8)
             if good < MIN_GOOD:
                 continue
-            # salto grande (voltou/pulou) precisa de casamento mais convincente
+            # a long jump (went back/skipped) needs a more convincing match
             dist = abs(j - (self.cursor - 1))
             need = MIN_AVG + (0.10 if dist > JUMP_PENALTY else 0.0)
             if avg >= need and avg > best_score:
@@ -259,11 +259,11 @@ class ScriptMatcher:
         return True
 
     def _match_repetition(self) -> bool:
-        """Só pra trás, exigência alta — repetição de take.
+        """Backwards-only, high bar — take repetition.
 
-        Normalmente exige 3 palavras; logo depois de uma pausa (quem erra,
-        pausa antes de recomeçar) aceita 2 palavras distintivas e sem
-        ambiguidade — corta ~0,5s da volta.
+        Normally requires 3 words; right after a pause (people who slip
+        pause before restarting) it accepts 2 distinctive, unambiguous
+        words — shaving ~0.5 s off the go-back.
         """
         if self._try_back_tail(3, min_each=0.85, min_avg=0.90):
             return True
@@ -297,7 +297,7 @@ class ScriptMatcher:
             return False
         hits.sort(reverse=True)
         if require_unique and len(hits) > 1 and hits[0][0] - hits[1][0] < 0.05:
-            return False  # trecho aparece 2x atrás: espera a próxima palavra
+            return False  # the passage appears twice behind: wait for the next word
         self._accept(hits[0][1])
         return True
 
@@ -306,12 +306,12 @@ class ScriptMatcher:
         self.cursor = j + 1
         if moved_back > 5:
             if self.on_jump is not None:
-                # o retake começou ~nas primeiras palavras da cauda que casou
+                # the retake started ~at the first words of the matched tail
                 ts = [t for _, t in self.heard]
                 at = ts[-min(3, len(ts))] - 0.4 if ts else 0.0
                 self.on_jump(max(0.0, at), j)
-            # voltou de verdade: o histórico anterior ao erro só atrapalha —
-            # sem isso, a cauda mista causa saltos espúrios nas próximas palavras
+            # a real go-back: history from before the slip only hurts —
+            # a mixed tail causes spurious jumps on the next words
             recent = list(self.heard)[-3:]
             self.heard.clear()
             self.heard.extend(recent)

@@ -1,7 +1,7 @@
-"""Reproduz o sintoma: repetir uma frase faz o cursor pular demais/oscilar.
+"""Reproduces the symptom: repeating a line makes the cursor overshoot/oscillate.
 
-Feed palavra a palavra (como o ASR real), falando 0..N, voltando e refalando.
-Imprime a trajetória do cursor pra enxergar saltos espúrios.
+Feeds word by word (like the real ASR), speaking 0..N, then going back and
+re-reading. Prints the cursor trajectory so spurious jumps are visible.
 """
 
 from dataclasses import dataclass
@@ -30,20 +30,18 @@ def main():
 
     traj = []
 
-    # fala as palavras 0..24
     for i in range(25):
         st = feed_one(toks[i])
-        traj.append((f"fala {i}", st["cursor"], st["state"]))
+        traj.append((f"read {i}", st["cursor"], st["state"]))
 
-    # errou! PAUSA (como acontece de verdade) e refala da palavra 12
-    clock[0] += 1.4
-    print("--- pausa de 1,4s; repetindo da palavra 12 ---")
+    clock[0] += 1.4  # the pause that happens for real before a retake
+    print("--- 1.4 s pause; repeating from word 12 ---")
     jump_at = None
     for i in range(12, 30):
         st = feed_one(toks[i])
         if jump_at is None and st["cursor"] <= i + 2 and st["cursor"] >= 12:
             jump_at = i
-        traj.append((f"refala {i}", st["cursor"], st["state"]))
+        traj.append((f"re-read {i}", st["cursor"], st["state"]))
 
     prev = 0
     max_jump = 0
@@ -57,13 +55,13 @@ def main():
                 oscillations += 1
             direction = new_dir
         mark = " <<<" if abs(delta) > 6 else ""
-        print(f"{label:>10}: cursor={cursor:3d} (d={delta:+3d}) {state}{mark}")
+        print(f"{label:>12}: cursor={cursor:3d} (d={delta:+3d}) {state}{mark}")
         max_jump = max(max_jump, abs(delta))
         prev = cursor
 
-    print(f"\nmaior salto: {max_jump} palavras; oscilacoes grandes: {oscillations}")
-    print(f"volta detectada na refala da palavra {jump_at} (quanto menor, melhor; era 15)")
-    print(f"cursor final: {m.cursor} (esperado ~30)")
+    print(f"\nlargest jump: {max_jump} words; large oscillations: {oscillations}")
+    print(f"go-back detected while re-reading word {jump_at} (lower is better; was 15)")
+    print(f"final cursor: {m.cursor} (expected ~30)")
 
 
 if __name__ == "__main__":

@@ -1,21 +1,20 @@
-"""Gramática pt-BR dos comandos de voz (o vocabulário original do projeto).
+"""Brazilian Portuguese voice-command grammar (the project's original one).
 
-Os comentários deste arquivo ficam em português de propósito: quem edita a
-gramática de um idioma fala esse idioma. Ao adicionar comando novo, inclua
-as variações de frase natural ("calibrar o áudio", "corta a gravação") no
-vocabulário e nos padrões — e cubra no tests/test_commands_sim.py.
+When adding a command, include the natural phrasings people actually say
+("calibrar o áudio", "corta a gravação") in the vocabulary and patterns —
+and cover them in tests/test_commands_sim.py.
 """
 
 from . import Locale
 
-# ignoradas dentro de um comando ("volta O parágrafo", "avança PRO final")
+# ignored inside a command ("volta O parágrafo", "avança PRO final")
 FILLERS = frozenset({
     "o", "a", "os", "as", "ao", "aos", "do", "da", "de", "no", "na",
     "pro", "pra", "para", "um", "uma", "esse", "essa", "este", "esta",
     "mais", "pouco", "la", "ai",
 })
 
-# sinônimo -> palavra canônica (canônicas mapeiam pra si mesmas)
+# synonym -> canonical word (canonicals map to themselves)
 CANON = {
     "volta": "volta", "voltar": "volta",
     "frase": "frase",
@@ -40,7 +39,7 @@ CANON = {
     "rolagem": "automatico", "rola": "automatico", "rolar": "automatico",
     "gravando": "gravando", "gravar": "gravando", "grava": "gravando",
     "gravacao": "gravando",
-    # exatos ganham do fuzzy: "começa (a gravar)" não pode cair em "começo"
+    # exact keys beat fuzzy: "começa (a gravar)" must not fall into "começo"
     "comeca": "gravando", "comecar": "gravando",
     "inicia": "gravando", "iniciar": "gravando",
     "corta": "corta", "cortar": "corta",
@@ -59,7 +58,7 @@ CANON = {
     "roteiro": "roteiro",
 }
 
-# sequências canônicas -> ação; prefixos em comum seguram até desambiguar
+# canonical sequences -> action; shared prefixes hold until disambiguated
 PATTERNS = {
     ("volta",): "back_sentence",
     ("volta", "frase"): "back_sentence",
@@ -92,24 +91,23 @@ PATTERNS = {
     ("fonte", "media"): "font_medium",
     ("fonte", "grande"): "font_large",
     ("tela", "cheia"): "fullscreen",
-    ("automatico",): "autoscroll",   # liga/desliga a rolagem automática (toggle)
-    ("gravando",): "rec_start",      # "prompter, gravando" — começa o WAV + marcadores
-    ("corta",): "rec_stop",          # "prompter, corta" — fecha o take e exporta
-    ("calibra",): "calibrate",             # "calibra" seco (resolve no silêncio)
+    ("automatico",): "autoscroll",   # toggles auto-scroll
+    ("gravando",): "rec_start",      # "prompter, gravando" — starts WAV + markers
+    ("corta",): "rec_stop",          # "prompter, corta" — closes the take, exports
+    ("calibra",): "calibrate",             # bare "calibra" (resolves on silence)
     ("calibra", "audio"): "calibrate",     # "calibrar o áudio", "testa o som"
     ("corta", "gravando"): "rec_stop",     # "corta/encerra a gravação"
-    ("espelho",): "mirror_h",        # sem eixo = ↔ (o caso comum, beam-splitter)
+    ("espelho",): "mirror_h",        # no axis = ↔ (the common beam-splitter case)
     ("espelho", "horizontal"): "mirror_h",
     ("espelho", "vertical"): "mirror_v",
     ("espelho", "tela"): "mirror_h",       # "espelha/inverte a tela"
-    ("rapido",): "speed_up",         # "prompter, mais rápido" (rolagem automática)
+    ("rapido",): "speed_up",         # "prompter, mais rápido" (auto-scroll)
     ("devagar",): "speed_down",
     ("aumenta", "velocidade"): "speed_up",
     ("diminui", "velocidade"): "speed_down",
-    # ("audio",)/("velocidade",) de propósito não existem: soltos não fazem nada
-    # "roteiro" não entra aqui: tem modo próprio de captura do nome (feed)
-    # ("tela",) de propósito não existe: "tela" solto não faz nada
-    # ("fonte",) de propósito não existe: "fonte" solto não faz nada
+    # ("audio",)/("velocidade",)/("tela",)/("fonte",) deliberately don't
+    # exist: bare, they do nothing
+    # "roteiro" is not here: it has its own name-capture mode (feed)
 }
 
 LOCALE = Locale(

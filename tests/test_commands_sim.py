@@ -1,6 +1,6 @@
-"""Simulação dos comandos de voz: wake word, upgrade, falso positivo.
+"""Brazilian Portuguese voice-command grammar simulation.
 
-Roda direto: uv run python tests/test_commands_sim.py
+Run directly: uv run python tests/test_commands_sim.py
 """
 
 from dataclasses import dataclass
@@ -26,63 +26,54 @@ def speak(words, t0=0.0, dur=0.4):
 
 
 def check(name, cond):
-    print(f"[{'ok' if cond else 'FALHOU'}] {name}")
+    print(f"[{'ok' if cond else 'FAILED'}] {name}")
     return cond
 
 
 def main():
     results = []
 
-    # 1. fala normal passa direto, sem ação
     d = CommandDetector()
     actions, passthrough = d.feed(speak(["hoje", "vamos", "falar", "de", "log"]))
-    results.append(check("fala normal: sem ação, tudo passa",
+    results.append(check("normal speech: no action, everything passes",
                          actions == [] and len(passthrough) == 5))
 
-    # 2. "voltar" no meio do roteiro SEM wake word → não é comando
     d = CommandDetector()
     actions, passthrough = d.feed(speak(["vamos", "voltar", "ao", "assunto"]))
-    results.append(check("'voltar' sem wake: ignorado como comando",
+    results.append(check("'voltar' without wake: ignored as a command",
                          actions == [] and len(passthrough) == 4))
 
-    # 3. wake com erro de ASR + comando direto
     d = CommandDetector()
     actions, _ = d.feed(speak(["promter", "pausa"]))
-    results.append(check("'promter, pausa' (ASR errou o wake): pause",
+    results.append(check("'promter, pausa' (ASR typo in the wake word): pause",
                          actions == ["pause"]))
 
-    # 4. "prompter volta parágrafo" → segura por possível "anterior"; poll resolve
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "volta", "parágrafo"]))
     results.append(check("'prompter, volta parágrafo': back_paragraph (via poll)",
                          actions == [] and d.poll() == "back_paragraph"))
 
-    # 5. "prompter volta ao início" → filler + upgrade pra topo
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "volta", "ao", "início"]))
     results.append(check("'prompter, volta ao início': top", actions == ["top"]))
 
-    # 6. "prompter volta" + silêncio → pendente; poll dispara frase
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "volta"]))
-    results.append(check("'prompter, volta' + silêncio: pendente até o poll",
+    results.append(check("'prompter, volta' + silence: pending until the poll",
                          actions == [] and d.has_pending and d.poll() == "back_sentence"))
 
-    # 7. "prompter volta" + fala normal depois da janela → dispara frase e segue
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "volta"]))
     actions2, passthrough2 = d.feed(speak(["se", "você", "já", "gravou"], t0=3.0))
-    results.append(check("'prompter, volta' + retomada: back_sentence e texto passa",
+    results.append(check("'prompter, volta' + speech after: back_sentence, text passes",
                          actions2 == ["back_sentence"] and len(passthrough2) == 4))
 
-    # 8. wake sozinho + timeout → desarma, fala posterior passa
     d = CommandDetector()
     d.feed(speak(["prompter"]))
     actions, passthrough = d.feed(speak(["hoje", "vamos", "falar"], t0=5.0))
-    results.append(check("wake + timeout: desarma e não come palavras",
+    results.append(check("wake + timeout: disarms without eating words",
                          actions == [] and len(passthrough) == 3))
 
-    # 9-16. gramática fluente
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "volta", "o", "parágrafo"]))
     results.append(check("'volta o parágrafo': back_paragraph (via poll)",
@@ -94,7 +85,7 @@ def main():
 
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "avança"]))
-    results.append(check("'avança' + silêncio: fwd_paragraph no poll",
+    results.append(check("'avança' + silence: fwd_paragraph on the poll",
                          actions == [] and d.poll() == "fwd_paragraph"))
 
     d = CommandDetector()
@@ -111,7 +102,7 @@ def main():
 
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "fonte"]))
-    results.append(check("'fonte' sem complemento: nada dispara",
+    results.append(check("bare 'fonte': nothing fires",
                          actions == [] and d.poll() is None))
 
     d = CommandDetector()
@@ -139,7 +130,7 @@ def main():
 
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "tela"]))
-    results.append(check("'tela' sem complemento: nada dispara",
+    results.append(check("bare 'tela': nothing fires",
                          actions == [] and d.poll() is None))
 
     d = CommandDetector()
@@ -156,7 +147,7 @@ def main():
 
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "corta"]))
-    results.append(check("'corta' + silêncio: rec_stop no poll",
+    results.append(check("'corta' + silence: rec_stop on the poll",
                          actions == [] and d.poll() == "rec_stop"))
 
     d = CommandDetector()
@@ -167,14 +158,13 @@ def main():
     actions, _ = d.feed(speak(["prompter", "começa", "a", "gravar"]))
     results.append(check("'começa a gravar': rec_start", actions == ["rec_start"]))
 
-    # "corta"/"gravando" no meio da fala normal NÃO disparam sem o wake
     d = CommandDetector()
     actions, passthrough = d.feed(speak(["e", "aí", "corta", "pra", "outra", "cena"]))
-    results.append(check("'corta' sem wake: ignorado", actions == []))
+    results.append(check("'corta' without wake: ignored", actions == []))
 
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "calibra"]))
-    results.append(check("'calibra' + silêncio: calibrate no poll",
+    results.append(check("'calibra' + silence: calibrate on the poll",
                          actions == [] and d.poll() == "calibrate"))
 
     d = CommandDetector()
@@ -187,7 +177,7 @@ def main():
 
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "espelho"]))
-    results.append(check("'espelho' + silêncio: mirror_h no poll",
+    results.append(check("'espelho' + silence: mirror_h on the poll",
                          actions == [] and d.poll() == "mirror_h"))
 
     d = CommandDetector()
@@ -214,15 +204,14 @@ def main():
     actions, _ = d.feed(speak(["prompter", "volta", "lá", "pro", "começo"]))
     results.append(check("'volta lá pro começo': top", actions == ["top"]))
 
-    # troca de roteiro: seco cicla; com nome captura; "anterior" volta
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "roteiro"]))
-    results.append(check("'roteiro' + silêncio: script_next no poll",
+    results.append(check("bare 'roteiro' + silence: script_next on the poll",
                          actions == [] and d.has_pending and d.poll() == "script_next"))
 
     d = CommandDetector()
     actions, _ = d.feed(speak(["prompter", "roteiro", "do", "lorem", "ipsum"]))
-    results.append(check("'roteiro do lorem ipsum': captura o nome",
+    results.append(check("'roteiro do lorem ipsum': captures the name",
                          actions == [] and d.poll() == "script:lorem ipsum"))
 
     d = CommandDetector()
@@ -230,39 +219,37 @@ def main():
     results.append(check("'roteiro anterior': script_prev",
                          actions == [] and d.poll() == "script_prev"))
 
-    # nome resolve sozinho quando a fala normal continua depois da janela
     d = CommandDetector()
     d.feed(speak(["prompter", "roteiro", "drone"]))
     actions, passthrough = d.feed(speak(["hoje", "vamos", "falar"], t0=3.0))
-    results.append(check("'roteiro drone' + fala depois: script:drone e texto passa",
+    results.append(check("'roteiro drone' + speech after: script:drone, text passes",
                          actions == ["script:drone"] and len(passthrough) == 3))
 
-    # 15. fronteiras do matcher: back_paragraph volta pro início do parágrafo
     text = (Path(__file__).parent.parent / "roteiros" / "lorem.md").read_text(encoding="utf-8")
     m = ScriptMatcher(text)
-    m.seek(60)  # meio do segundo parágrafo (que começa em 45)
+    m.seek(60)  # mid second paragraph (which starts at 45)
     m.back_paragraph()
-    results.append(check(f"back_paragraph de 60 -> {m.cursor} (início de parágrafo)",
+    results.append(check(f"back_paragraph from 60 -> {m.cursor} (a paragraph start)",
                          m.cursor in m.para_starts and m.cursor <= 60))
     m.seek(50)
     m.back_sentence()
-    results.append(check(f"back_sentence de 50 -> {m.cursor} (início de frase)",
+    results.append(check(f"back_sentence from 50 -> {m.cursor} (a sentence start)",
                          m.cursor in m.sent_starts and m.cursor <= 50))
     m.seek(50)
     m.fwd_paragraph()
-    results.append(check(f"fwd_paragraph de 50 -> {m.cursor} (próximo parágrafo)",
+    results.append(check(f"fwd_paragraph from 50 -> {m.cursor} (next paragraph)",
                          m.cursor in m.para_starts and m.cursor > 50))
     m.to_end()
-    results.append(check(f"to_end -> {m.cursor} (último parágrafo)",
+    results.append(check(f"to_end -> {m.cursor} (last paragraph)",
                          m.cursor == m.para_starts[-1]))
-    m.seek(60)  # meio do 2º parágrafo
+    m.seek(60)
     m.prev_paragraph()
-    results.append(check(f"prev_paragraph de 60 -> {m.cursor} (parágrafo ANTERIOR, não o atual)",
+    results.append(check(f"prev_paragraph from 60 -> {m.cursor} (the PREVIOUS one, not the current)",
                          m.cursor == 0))
 
     if not all(results):
         raise SystemExit(1)
-    print("todos os cenarios passaram")
+    print("all scenarios passed")
 
 
 if __name__ == "__main__":

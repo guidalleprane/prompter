@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
@@ -14,14 +14,14 @@
     --ink: #E9E6E0;
     --ink-dim: rgba(233, 230, 224, 0.26);
     --ink-future: rgba(233, 230, 224, 0.82);
-    /* tema do canal: ciano nos controles, rosa pra atenção/REC, navy nos
-       menus — o PALCO fica intocado (preto + tinta clara = legibilidade) */
+    /* cyan on controls, pink for attention/REC — the STAGE stays untouched
+       (black + light ink = readability) */
     --accent: #00D4FF;
     --accent-dark: #0A0835;
     --warn: #FF66DE;
     --err: #F87171;
-    /* superfícies = vidro escuro (quase preto, translúcido, blur);
-       ciano/rosa ficam SÓ nos detalhes */
+    /* surfaces = dark glass (near-black, translucent, blur);
+       cyan/pink live in the details ONLY */
     --ui-surface: rgba(6, 5, 22, 0.68);
     --ui-border: rgba(233, 230, 224, 0.10);
     --fs: 48px;
@@ -36,8 +36,8 @@
   }
 
   #stage { position: fixed; inset: 0; touch-action: none; overflow: hidden; }
-  /* rolagem por LINHA: a linha em leitura fica parada exatamente na faixa
-     até ser concluída; a mola faz a transição suave pra próxima */
+  /* per-LINE scrolling: the line being read sits still on the band until
+     finished; the spring smooths the transition to the next one */
   #band {
     position: absolute; left: 0; right: 0;
     top: var(--line, 50vh); height: calc(var(--fs) * 1.45);
@@ -56,8 +56,8 @@
   }
   #marker.flash { filter: brightness(1.8) drop-shadow(0 0 8px var(--accent)); }
 
-  /* toast de PALCO: feedback de comando de voz legível de longe; fica dentro
-     do #stage de propósito — espelhado junto com o texto no beam-splitter */
+  /* STAGE toast: voice-command feedback readable from afar; inside #stage
+     on purpose — mirrored along with the text on a beam-splitter */
   #toast {
     position: absolute; left: 50%; top: 16%;
     transform: translateX(-50%);
@@ -89,13 +89,13 @@
     letter-spacing: 0.005em;
   }
   #script {
-    /* largura independente da fonte: fonte menor + coluna larga = mais
-       palavras por linha (controlada pelo slider "Largura") */
+    /* width independent from font size: smaller font + wide column = more
+       words per line (driven by the width slider) */
     max-width: var(--colw, 72vw);
     margin: 0 auto;
     padding: 60vh 0 70vh;
   }
-  /* espelho na tela inteira do palco: o vidro do beam-splitter desfaz o flip */
+  /* whole-stage mirror: the beam-splitter glass undoes the flip */
   #stage { transform: scale(var(--sx, 1), var(--sy, 1)); }
   #script p { margin: 0 0 1.15em; }
   #script .w { transition: opacity 0.25s, color 0.25s; }
@@ -117,7 +117,7 @@
     pointer-events: none;
   }
   #dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
-  /* medidor de pico em dBFS (-60..0), com zona quente e trava de clip */
+  /* peak meter in dBFS (-60..0), with a hot zone and clip latch */
   #vu {
     width: 56px; height: 5px; border-radius: 2px;
     background: rgba(233, 230, 224, 0.1);
@@ -147,7 +147,7 @@
   #eta { font-variant-numeric: tabular-nums; color: rgba(233, 230, 224, 0.8); }
   #eta:empty { display: none; }
 
-  /* progresso do roteiro: fio discreto no topo (fora do palco: não espelha) */
+  /* script progress: a discreet thread at the top (off-stage: not mirrored) */
   #progress {
     position: fixed; top: 0; left: 0; right: 0; height: 3px;
     background: rgba(233, 230, 224, 0.07);
@@ -186,7 +186,7 @@
   #overlay .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 12px; }
   select {
     flex: 1;
-    min-width: 0;  /* nome de device gigante não pode estourar o painel */
+    min-width: 0;  /* a huge device name must not blow the panel open */
     font: inherit; font-size: 14px; font-weight: 600;
     color: var(--ink);
     background: rgba(233, 230, 224, 0.06);
@@ -259,73 +259,75 @@
 </div>
 
 <div id="progress"><i id="progressFill"></i></div>
-<div id="status" class="state-offline"><span id="recInd"><span id="recDot"></span><span id="recTime">0:00</span></span><span id="dot"></span><span id="statusText">conectando…</span><span id="eta"></span><span id="vu"><i id="vuFill"></i></span><span id="clipLed"></span></div>
-<div id="hint">toque = controles &nbsp;·&nbsp; arraste = reposicionar</div>
+<div id="status" class="state-offline"><span id="recInd"><span id="recDot"></span><span id="recTime">0:00</span></span><span id="dot"></span><span id="statusText">connecting…</span><span id="eta"></span><span id="vu"><i id="vuFill"></i></span><span id="clipLed"></span></div>
+<!-- static labels below are placeholders: applyI18n() fills them from the
+     catalog once /api/status reports the server's language -->
+<div id="hint"></div>
 
 <div id="overlay" class="open">
   <div class="head">
-    <select id="scriptSel" aria-label="Roteiro"></select>
-    <button id="btnFull" aria-label="Tela cheia" title="Tela cheia">
+    <select id="scriptSel" aria-label="Script"></select>
+    <button id="btnFull" aria-label="Fullscreen" title="Fullscreen">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
     </button>
   </div>
   <div class="slider-row">
     <span class="s-ico">Aa</span>
-    <input id="fontSlider" type="range" min="34" max="72" value="48" aria-label="Tamanho da fonte">
+    <input id="fontSlider" type="range" min="34" max="72" value="48" aria-label="Font size">
     <span class="val" id="fontVal">48px</span>
   </div>
   <div class="slider-row">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h16"/><path d="M4 12h16" stroke="#00D4FF"/><path d="M4 19h16"/></svg>
-    <input id="lineSlider" type="range" min="25" max="75" value="50" aria-label="Posição da linha de leitura">
+    <input id="lineSlider" type="range" min="25" max="75" value="50" aria-label="Reading line position">
     <span class="val" id="lineVal">50%</span>
   </div>
   <div class="slider-row">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4v16"/><path d="M20 4v16"/><path d="M8 12h8"/><path d="M8 12l2-2m-2 2l2 2"/><path d="M16 12l-2-2m2 2l-2 2"/></svg>
-    <!-- máx 90%: acima disso a coluna invade o marcador na margem (3vw) -->
-    <input id="widthSlider" type="range" min="40" max="90" value="72" aria-label="Largura da coluna">
+    <!-- 90% max: beyond that the column runs into the margin marker (3vw) -->
+    <input id="widthSlider" type="range" min="40" max="90" value="72" aria-label="Column width">
     <span class="val" id="widthVal">72%</span>
   </div>
   <div class="slider-row">
-    <button id="btnAuto" class="mini" aria-pressed="false" aria-label="Rolagem automática">auto</button>
-    <input id="wpmSlider" type="range" min="60" max="220" value="140" aria-label="Velocidade da rolagem automática">
-    <span class="val" id="wpmVal">140 ppm</span>
+    <button id="btnAuto" class="mini" aria-pressed="false" aria-label="Auto-scroll">auto</button>
+    <input id="wpmSlider" type="range" min="60" max="220" value="140" aria-label="Auto-scroll speed">
+    <span class="val" id="wpmVal">140</span>
   </div>
   <div class="slider-row">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/></svg>
-    <select id="micSel" aria-label="Entrada de áudio"></select>
+    <select id="micSel" aria-label="Audio input"></select>
   </div>
   <div class="slider-row">
-    <button id="btnCalib" class="mini" aria-label="Calibrar áudio">calibrar</button>
-    <span id="calibMsg" style="flex:1; text-transform:none; letter-spacing:0; font-size:12px;">nível do mic: ruído, voz e clip</span>
+    <button id="btnCalib" class="mini" aria-label="Calibrate audio">calibrate</button>
+    <span id="calibMsg" style="flex:1; text-transform:none; letter-spacing:0; font-size:12px;"></span>
   </div>
   <div class="btn-grid">
-    <button id="btnRec" class="ctl" aria-pressed="false" aria-label="Gravar áudio do take">
+    <button id="btnRec" class="ctl" aria-pressed="false" aria-label="Record take audio">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/></svg>
-      <span class="lbl">gravar</span>
+      <span class="lbl">record</span>
     </button>
-    <button id="btnPause" class="ctl primary" aria-label="Pausar acompanhamento">
+    <button id="btnPause" class="ctl primary" aria-label="Pause tracking">
       <svg id="pauseIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14"/><path d="M15 5v14"/></svg>
-      <span class="lbl" id="pauseLbl">pausar</span>
+      <span class="lbl" id="pauseLbl">pause</span>
     </button>
-    <button id="btnBackSent" class="ctl" aria-label="Voltar frase">
+    <button id="btnBackSent" class="ctl" aria-label="Back one sentence">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
-      <span class="lbl">frase</span>
+      <span class="lbl">sentence</span>
     </button>
-    <button id="btnBackPar" class="ctl" aria-label="Voltar parágrafo">
+    <button id="btnBackPar" class="ctl" aria-label="Back one paragraph">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4v16"/><path d="M17 4v16"/><path d="M19 4H9.5a4.5 4.5 0 0 0 0 9H13"/></svg>
-      <span class="lbl">parágrafo</span>
+      <span class="lbl">paragraph</span>
     </button>
-    <button id="btnRestart" class="ctl" aria-label="Voltar ao topo">
+    <button id="btnRestart" class="ctl" aria-label="Back to the top">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
-      <span class="lbl">topo</span>
+      <span class="lbl">top</span>
     </button>
-    <button id="btnMirrorH" class="ctl" aria-pressed="false" aria-label="Espelhar horizontal">
+    <button id="btnMirrorH" class="ctl" aria-pressed="false" aria-label="Mirror horizontally">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3"/><path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/><path d="M12 20v2"/><path d="M12 14v2"/><path d="M12 8v2"/><path d="M12 2v2"/></svg>
-      <span class="lbl">espelho ↔</span>
+      <span class="lbl">mirror ↔</span>
     </button>
-    <button id="btnMirrorV" class="ctl" aria-pressed="false" aria-label="Espelhar vertical">
+    <button id="btnMirrorV" class="ctl" aria-pressed="false" aria-label="Mirror vertically">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3"/><path d="M21 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3"/><path d="M2 12h2"/><path d="M8 12h2"/><path d="M14 12h2"/><path d="M20 12h2"/></svg>
-      <span class="lbl">espelho ↕</span>
+      <span class="lbl">mirror ↕</span>
     </button>
   </div>
 </div>
@@ -343,9 +345,9 @@
 
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // ---- idiomas da UI ----
-  // o idioma vem do servidor (/api/status, definido por --language); o
-  // catálogo pt é a fonte de verdade das chaves — en cai pro pt se faltar
+  // ---- UI languages ----
+  // the language comes from the server (/api/status, set by --language);
+  // the pt catalog is the source of truth for keys — en falls back to pt
   const I18N = {
     pt: {
       st_tracking: 'seguindo a voz',
@@ -491,28 +493,28 @@
     try {
       const s = await (await fetch('/api/status')).json();
       LANG = s.language || 'pt';
-    } catch (e) { /* servidor fora: fica no pt até reconectar */ }
+    } catch (e) { /* server down: stay on pt until it reconnects */ }
     L = I18N[LANG] || I18N.pt;
     applyI18n();
   }
 
-  // ---- estado ----
+  // ---- state ----
   let spans = [], tops = [];
   let lineH = 70;
-  let cursor = 0;          // último cursor confirmado pelo servidor
-  let scrollVel = 0;       // velocidade da mola de rolagem
-  let wps = 0;             // velocidade de fala estimada
-  let lastPosAt = 0;       // performance.now() do último 'pos'
-  let displayIdx = 0;      // posição fracionária exibida (predição)
+  let cursor = 0;          // last server-confirmed cursor
+  let scrollVel = 0;       // scroll spring velocity
+  let wps = 0;             // estimated speaking speed
+  let lastPosAt = 0;       // performance.now() of the last 'pos'
+  let displayIdx = 0;      // fractional displayed position (prediction)
   let posY = 0;
   let state = 'offline';
   let paused = false;
   let manual = false;
-  let softIdx = 0;         // cursor especulativo (cauda não confirmada do ASR)
-  let softAt = -1e9;       // performance.now() do último 'soft'
-  let auto = false;        // rolagem automática (modo ensaio): ppm fixo, ignora a voz
+  let softIdx = 0;         // speculative cursor (unconfirmed ASR tail)
+  let softAt = -1e9;       // performance.now() of the last 'soft'
+  let auto = false;        // auto-scroll (rehearsal): fixed wpm, ignores the voice
   let autoWpm = 140;
-  let wpsAvg = 0;          // média móvel do ritmo de fala (pro tempo restante)
+  let wpsAvg = 0;          // rolling average of the pace (for remaining time)
   let ws = null;
 
   function setStatus(s) {
@@ -522,15 +524,15 @@
     statusText.textContent = L[k] ?? I18N.pt[k] ?? s;
   }
 
-  // ---- roteiro ----
+  // ---- script ----
   let sentStarts = [], paraStarts = [];
   const SENT_END = /[.!?…]["')\]]*$/;
 
   function renderScript(text) {
     scriptEl.innerHTML = '';
     spans = []; sentStarts = []; paraStarts = [];
-    // tokenização idêntica ao servidor: split por whitespace do texto cru;
-    // fronteiras de frase/parágrafo = pontos de corte na edição (alvos do "voltar")
+    // tokenization identical to the server's: whitespace split of the raw
+    // text; sentence/paragraph boundaries = the edit's go-back targets
     text.split(/\n\s*\n/).forEach(par => {
       const toks = par.split(/\s+/).filter(Boolean);
       if (!toks.length) return;
@@ -563,8 +565,8 @@
   function readLineY() { return innerHeight * lineFrac; }
   function targetY() {
     if (!spans.length) return 0;
-    // alvo por LINHA: a linha em leitura fica parada na faixa até a palavra
-    // atual cruzar pra seguinte — a transição quem suaviza é a mola do posY
+    // per-LINE target: the line being read sits still on the band until the
+    // current word crosses to the next one — the posY spring does the easing
     const i = Math.max(0, Math.min(Math.round(displayIdx), spans.length - 1));
     return readLineY() - tops[i];
   }
@@ -583,9 +585,9 @@
     }
   }
 
-  // ---- predição + rolagem ----
-  // mola criticamente amortecida (SmoothDamp): UM perfil contínuo de velocidade
-  // pra qualquer distância — sem os degraus visíveis de "teto de velocidade"
+  // ---- prediction + scrolling ----
+  // critically damped spring (SmoothDamp): ONE continuous velocity profile
+  // for any distance — no visible "speed cap" steps
   function smoothDamp(cur, target, dt, tau) {
     const omega = 2 / tau;
     const x = omega * dt;
@@ -603,39 +605,40 @@
 
     if (!manual && spans.length) {
       if (auto) {
-        // teleprompter clássico: velocidade constante em palavras/min
+        // classic teleprompter: constant words/min
         if (!paused) {
           displayIdx = Math.min(displayIdx + (autoWpm / 60) * dt, spans.length - 1);
         }
       } else if (state === 'tracking' && !paused) {
-        // predição faz ponte ENTRE confirmações; silêncio (>0,8s sem palavra
-        // nova) segura o texto — quem parou de falar provavelmente errou e
-        // vai voltar, avançar por inércia só aumenta a correção
+        // prediction bridges BETWEEN confirmations; silence (>0.8 s without
+        // a new word) holds the text — whoever stopped talking probably
+        // slipped and will go back; coasting forward only grows the correction
         const sincePos = now - lastPosAt;
         const softFresh = now - softAt < 800;
         if (sincePos < 800 || softFresh) {
-          // anda na velocidade estimada; teto de 2 palavras à frente do
-          // confirmado (latência medida ~0,5s ≈ 1,5 palavra de backlog)
+          // advance at the estimated pace; cap 2 words past the confirmed
+          // cursor (measured latency ~0.5 s ≈ 1.5 words of backlog)
           const predicted = cursor + wps * sincePos / 1000;
           let target = Math.min(predicted, cursor + 2);
-          // cauda especulativa: o ASR JÁ ouviu essas palavras (só não firmou)
-          // — alvo melhor que inércia; teto largo porque é só exibição
+          // speculative tail: the ASR HAS heard these words (just not firmly)
+          // — a better target than inertia; wide cap since it's display-only
           if (softFresh) target = Math.max(target, Math.min(softIdx, cursor + 8));
-          // nunca recua por jitter de rajada; só se for correção de verdade
+          // never backs off on burst jitter; only for a real correction
           if (target > displayIdx || displayIdx - target > 2.5) {
             displayIdx += (target - displayIdx) * Math.min(1, dt * 4);
           }
         } else if (displayIdx > cursor + 0.1) {
-          // silêncio com a predição adiantada: recolhe SEMPRE até o confirmado
-          // — palavra ainda não falada não pode ficar "subida" esperando
+          // silence with the prediction ahead: ALWAYS settle back to the
+          // confirmed cursor — unspoken words must not sit "risen" waiting
           displayIdx += (cursor - displayIdx) * Math.min(1, dt * 2);
         }
       }
       paint();
-      // rolagem suave é a FUNÇÃO do prompter, não decoração — não desligamos
-      // com prefers-reduced-motion (que segue valendo pros efeitos decorativos)
-      // mola adaptativa: salto grande = mola dura (chega rápido), perto do
-      // alvo = mola macia (pousa suave) — blend contínuo, sem degraus
+      // smooth scrolling is the prompter's FUNCTION, not decoration — we
+      // don't disable it on prefers-reduced-motion (which still governs the
+      // decorative effects)
+      // adaptive spring: long jump = stiff (arrives fast), near the target =
+      // soft (lands gently) — continuous blend, no steps
       const ty = targetY();
       const w = Math.abs(ty - posY) / (Math.abs(ty - posY) + lineH * 2);
       posY = smoothDamp(posY, ty, dt, 0.35 * (1 - w) + 0.13 * w);
@@ -645,7 +648,7 @@
     requestAnimationFrame(loop);
   }
 
-  // ---- tempo restante + progresso ----
+  // ---- remaining time + progress ----
   const etaEl = document.getElementById('eta');
   const progressFill = document.getElementById('progressFill');
   let lastEtaAt = 0;
@@ -657,8 +660,8 @@
     if (!spans.length) { etaEl.textContent = ''; progressFill.style.width = '0%'; return; }
     const done = Math.max(0, Math.min(displayIdx, spans.length - 1));
     progressFill.style.width = (done / Math.max(1, spans.length - 1) * 100).toFixed(1) + '%';
-    // ritmo: no auto é exato; seguindo a voz usa a média das confirmações
-    // (antes da primeira medição, assume ~145 palavras/min)
+    // pace: exact in auto; when following the voice, the confirmation
+    // average (before the first measurement, assume ~145 words/min)
     const rate = auto ? autoWpm / 60 : (wpsAvg || 2.4);
     etaEl.textContent = '−' + fmtTime((spans.length - done) / rate);
   }
@@ -671,7 +674,7 @@
     ws.onmessage = ev => {
       const msg = JSON.parse(ev.data);
       if (msg.type === 'level') {
-        // medidor de PICO em dBFS: -60..0 vira 0..100% (escala log, como na DAW)
+        // PEAK meter in dBFS: -60..0 maps to 0..100% (log scale, like a DAW)
         const db = 20 * Math.log10(Math.max(msg.peak || 0, 1e-4));
         vuFill.style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + '%';
         vuEl.className = msg.clip ? 'clip' : (db > -6 ? 'hot' : '');
@@ -696,7 +699,7 @@
       if (msg.type === 'calib') { onCalib(msg); return; }
       if (msg.type === 'script') { onVoiceScript(msg.name); return; }
       if (msg.type === 'device') {
-        // erros conhecidos chegam como código (err_*) e são traduzidos aqui
+        // known errors arrive as codes (err_*) and get translated here
         if (msg.error) {
           stageMsg('⚠ ' + (L['err_' + msg.error] ?? I18N.pt['err_' + msg.error] ?? msg.error), 4000);
           loadDevices();
@@ -709,7 +712,7 @@
       }
       if (msg.type === 'scripts_changed') { onScriptsChanged(msg.names); return; }
       if (msg.type === 'command') {
-        // comando de voz reconhecido: pisca o marcador como confirmação
+        // voice command recognized: flash the marker as confirmation
         const m = document.getElementById('marker');
         m.classList.add('flash');
         setTimeout(() => m.classList.remove('flash'), 450);
@@ -728,7 +731,7 @@
         if (msg.action === 'pause') stageMsg(t('paused_toast'), 1800);
         else if (msg.action === 'resume') stageMsg(t('resumed_toast'), 1500);
         if (auto && (msg.action === 'pause' || msg.action === 'resume')) {
-          // no auto os 'pos' são ignorados — sincroniza a pausa por aqui
+          // in auto mode 'pos' is ignored — sync the pause through here
           paused = msg.action === 'pause';
           setPauseUI(paused);
           setStatus(paused ? 'paused' : 'auto');
@@ -750,7 +753,7 @@
         return;
       }
       if (msg.type !== 'pos') return;
-      if (auto) return;  // rolagem automática: a voz não manda na posição
+      if (auto) return;  // auto-scroll: the voice doesn't drive the position
       const jumped = Math.abs(msg.cursor - cursor) > 8;
       cursor = msg.cursor;
       wps = msg.wps || 0;
@@ -758,18 +761,18 @@
         wpsAvg = wpsAvg ? wpsAvg * 0.85 + wps * 0.15 : wps;
       }
       lastPosAt = performance.now();
-      // pausa pode vir de comando de voz — sincroniza o botão
+      // a pause may come from a voice command — sync the button
       paused = msg.state === 'paused';
       setPauseUI(paused);
       setStatus(msg.state);
       if (msg.state === 'tracking') {
         hint.classList.add('hidden');
         if (jumped) {
-          // posição LÓGICA salta na hora; a suavidade visual é da mola do
-          // posY (lerp aqui era suavização dupla e ainda estacionava a 96%
-          // do destino quando o silêncio cortava a predição)
+          // the LOGICAL position jumps at once; visual smoothness is the
+          // posY spring's job (a lerp here was double smoothing and still
+          // parked at 96% of the target when silence cut the prediction)
           displayIdx = cursor;
-          softAt = -1e9;  // soft antigo não pode puxar pra frente pós-salto
+          softAt = -1e9;  // a stale soft must not pull forward after a jump
           const m = document.getElementById('marker');
           m.classList.add('flash');
           setTimeout(() => m.classList.remove('flash'), 450);
@@ -779,7 +782,7 @@
   }
   function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
 
-  // ---- roteiros ----
+  // ---- scripts ----
   async function loadList() {
     const prev = scriptSel.value;
     const names = await (await fetch('/api/scripts')).json();
@@ -798,7 +801,7 @@
     }
   }
 
-  // roteiro editado no disco: recarrega mantendo a posição de leitura
+  // script edited on disk: reload it keeping the reading position
   async function onScriptsChanged(names) {
     const current = scriptSel.value;
     await loadList();
@@ -824,7 +827,7 @@
   }
   scriptSel.addEventListener('change', loadSelected);
 
-  // roteiro trocado por VOZ: o servidor já carregou; só renderiza e sincroniza
+  // script switched by VOICE: the server already loaded it; render and sync
   async function onVoiceScript(name) {
     if (![...scriptSel.options].some(o => o.value === name)) await loadList();
     scriptSel.value = name;
@@ -834,7 +837,7 @@
     stageMsg(t('script_toast', { name }), 2500);
   }
 
-  // ---- controles ----
+  // ---- controls ----
   const ICO_PAUSE = '<path d="M9 5v14"/><path d="M15 5v14"/>';
   const ICO_PLAY = '<path d="M7 5v14l12-7z" fill="currentColor" stroke="none"/>';
   function setPauseUI(p) {
@@ -850,7 +853,7 @@
     setStatus(paused ? 'paused' : (auto ? 'auto' : 'silence'));
   });
 
-  // ---- rolagem automática (modo ensaio / teleprompter clássico) ----
+  // ---- auto-scroll (rehearsal / classic teleprompter) ----
   const btnAuto = document.getElementById('btnAuto');
   function toggleAuto() {
     auto = !auto;
@@ -860,7 +863,7 @@
       setStatus(paused ? 'paused' : 'auto');
       stageMsg(t('auto_on', { v: wpmSlider.value }), 2000);
     } else {
-      // devolve o comando pra voz a partir de onde a rolagem parou
+      // hand control back to the voice from wherever the scroll stopped
       const idx = Math.max(0, Math.min(Math.round(displayIdx), spans.length - 1));
       cursor = idx;
       send({ type: 'seek', index: idx });
@@ -870,7 +873,7 @@
   }
   btnAuto.addEventListener('click', toggleAuto);
 
-  // ---- gravação + medidor ----
+  // ---- recording + meter ----
   const vuEl = document.getElementById('vu');
   const vuFill = document.getElementById('vuFill');
   const clipLed = document.getElementById('clipLed');
@@ -886,7 +889,7 @@
     hintT = setTimeout(() => hint.classList.add('hidden'), ms);
   }
 
-  // mensagem GRANDE no palco (espelha junto com o texto); ms=0 = fica até trocar
+  // BIG stage message (mirrors with the text); ms=0 = stays until replaced
   const toast = document.getElementById('toast');
   let toastT = null;
   function stageMsg(text, ms = 2000) {
@@ -904,7 +907,7 @@
   }
   btnRec.addEventListener('click', () => send({ type: recOn ? 'rec_stop' : 'rec_start' }));
 
-  // ---- seletor de entrada de áudio (troca a quente no servidor) ----
+  // ---- audio input picker (hot-swaps on the server) ----
   const micSel = document.getElementById('micSel');
   async function loadDevices() {
     try {
@@ -923,16 +926,16 @@
         micSel.appendChild(o);
       });
       if (d.current != null) micSel.value = String(d.current);
-    } catch (e) { /* servidor sem áudio: deixa vazio */ }
+    } catch (e) { /* server without audio: leave it empty */ }
   }
   micSel.addEventListener('change', () =>
     send({ type: 'set_device', index: parseInt(micSel.value, 10) }));
 
-  // ---- calibragem guiada: 3s de silêncio, 6s de leitura, veredito ----
+  // ---- guided calibration: 3 s silence, 6 s reading, verdict ----
   const btnCalib = document.getElementById('btnCalib');
   const calibMsg = document.getElementById('calibMsg');
   let calib = null, calibT = null, calibCount = null;
-  // as instruções vão GRANDES no palco (stageMsg): quem calibra tá longe da tela
+  // instructions go BIG on the stage (stageMsg): you calibrate from far away
   function calibCountdown(label, secs) {
     clearInterval(calibCount);
     let s = secs;
@@ -955,7 +958,7 @@
     calibCountdown(t('calib_quiet'), 3);
     calibMsg.textContent = t('calib_1');
     send({ type: 'calibrate', stage: 'noise' });
-    // servidor sem mic (--no-audio) não responde: destrava a UI
+    // a server without a mic (--no-audio) never replies: unblock the UI
     clearTimeout(calibT);
     calibT = setTimeout(() => { if (calib) calibFail(); }, 15000);
   }
@@ -994,7 +997,7 @@
     send({ type: 'seek', index: 0 });
   });
 
-  // "errei, volta": sempre pra um ponto de corte (início de frase/parágrafo)
+  // "I slipped, go back": always to a cut point (sentence/paragraph start)
   function prevBoundary(list, from) {
     let target = 0;
     for (const s of list) { if (s <= from) target = s; else break; }
@@ -1017,7 +1020,7 @@
     jumpTo(prevBoundary(sentStarts, Math.round(displayIdx))));
   document.getElementById('btnBackPar').addEventListener('click', () =>
     jumpTo(prevBoundary(paraStarts, Math.round(displayIdx))));
-  // espelhos independentes: ↔ pra beam-splitter, ↕ pra tela montada invertida
+  // independent mirrors: ↔ for beam-splitters, ↕ for an upside-down screen
   let mirSX = 1, mirSY = 1;
   function mirrorToggle(axis, btn) {
     if (axis === 'h') mirSX = -mirSX; else mirSY = -mirSY;
@@ -1029,8 +1032,8 @@
   document.getElementById('btnMirrorH').addEventListener('click', e => mirrorToggle('h', e.currentTarget));
   document.getElementById('btnMirrorV').addEventListener('click', e => mirrorToggle('v', e.currentTarget));
 
-  // tela cheia: entrar exige gesto do usuário (política do navegador) — por
-  // voz, tenta; se recusado, o próximo toque na tela ativa
+  // fullscreen: entering needs a user gesture (browser policy) — by voice we
+  // try anyway; if refused, the next tap on the screen activates it
   let pendingFull = false;
   function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
   function enterFull() {
@@ -1050,17 +1053,17 @@
   }
   function toggleFull() { isFull() ? exitFull() : enterFull(); }
   document.getElementById('btnFull').addEventListener('click', toggleFull);
-  // ao entrar em tela cheia, recolhe o painel de controles
+  // entering fullscreen collapses the control panel
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
     document.addEventListener(ev, () => { if (isFull()) overlay.classList.remove('open'); });
   }
 
-  // tela acesa durante o take (Wake Lock; re-adquire ao voltar do background)
+  // screen stays awake during the take (Wake Lock; re-acquired on resume)
   let wakeLock = null;
   async function acquireWake() {
     try {
       if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
-    } catch (e) { /* sem suporte/permissão: segue sem */ }
+    } catch (e) { /* unsupported/denied: carry on without it */ }
   }
   acquireWake();
   document.addEventListener('visibilitychange', () => {
@@ -1096,20 +1099,20 @@
     scroller.style.transform = `translateY(${posY}px)`;
   });
 
-  // preferências lembradas por aparelho (iPad e PC podem ter ajustes diferentes)
+  // preferences remembered per device (iPad and PC can differ)
   for (const [key, slider] of [['prompter.font', fontSlider], ['prompter.line', lineSlider],
                                ['prompter.width', widthSlider], ['prompter.wpm', wpmSlider]]) {
     const saved = localStorage.getItem(key);
     if (saved) { slider.value = saved; slider.dispatchEvent(new Event('input')); }
   }
 
-  // ---- toque = overlay · arraste = reposicionar + seek ----
+  // ---- tap = overlay · drag = reposition + seek ----
   const stage = document.getElementById('stage');
   let pStart = null, dragged = false;
 
   function reanchor() {
-    // fica EXATAMENTE onde o usuário soltou — manual é soberano; os pontos
-    // de corte continuam nos botões/comandos de "voltar", onde fazem sentido
+    // lands EXACTLY where the user released — manual wins; cut points stay
+    // on the go-back buttons/commands, where they make sense
     const want = readLineY() - posY;
     let best = 0, bestD = Infinity;
     for (let i = 0; i < tops.length; i++) {
@@ -1124,12 +1127,12 @@
   }
 
   stage.addEventListener('pointerdown', e => {
-    if (!wakeLock) acquireWake();  // Safari só concede após gesto do usuário
+    if (!wakeLock) acquireWake();  // Safari only grants it after a gesture
     if (pendingFull) {
       pendingFull = false;
       hint.classList.add('hidden');
       enterFull();
-      return;  // este toque foi consumido pela tela cheia
+      return;  // this tap was consumed by fullscreen
     }
     pStart = { x: e.clientX, y: e.clientY, t: performance.now() };
     dragged = false;
@@ -1143,7 +1146,7 @@
       overlay.classList.remove('open');
     }
     if (dragged) {
-      posY += e.movementY * mirSY;  // com a tela espelhada, o gesto inverte junto
+      posY += e.movementY * mirSY;  // with a mirrored screen the gesture flips too
       scroller.style.transform = `translateY(${posY}px)`;
     }
   });

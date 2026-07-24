@@ -17,7 +17,7 @@ class Locale:
     code: str            # CLI value: --language pt
     name: str            # human-readable label
     asr_language: str    # language code passed to faster-whisper
-    fillers: frozenset   # words ignored inside a command ("volta O parágrafo")
+    fillers: frozenset   # words ignored inside a command ("back TO THE top")
     canon: dict          # synonym -> canonical word
     patterns: dict       # tuple of canonicals -> action
     script_word: str     # canonical that opens script-name capture

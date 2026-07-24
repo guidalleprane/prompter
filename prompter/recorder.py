@@ -1,8 +1,8 @@
-﻿"""Gravação do take em WAV + marcadores de retake/clip sincronizados.
+"""Take recording: 24-bit WAV + synchronized retake/clip markers.
 
-O WAV e os marcadores nascem do mesmo relógio de captura (mesmo processo,
-mesmo contador de samples), então os tempos batem por construção — sem
-claquete e sem alinhamento manual na edição.
+The WAV and the markers are born from the same capture clock (same process,
+same sample counter), so their times match by construction — no clapperboard
+and no manual alignment in the edit.
 """
 
 import csv
@@ -13,20 +13,20 @@ from pathlib import Path
 
 import numpy as np
 
-CLIP_DEDUPE_S = 1.0  # clips em rajada viram um marcador só
+CLIP_DEDUPE_S = 1.0  # a burst of clips becomes a single marker
 
-# cores dos marcadores no Resolve, por tipo de evento
+# Resolve marker colors, per event type
 COLORS = {
     "retake": "ResolveColorRed",
-    "volta": "ResolveColorYellow",
+    "goback": "ResolveColorYellow",
     "clip": "ResolveColorPurple",
 }
 
 
 class Recorder(threading.Thread):
-    """Escreve blocos float32 mono (rate nativo) em WAV 24-bit.
+    """Writes mono float32 blocks (native rate) to a 24-bit WAV.
 
-    O callback de áudio só enfileira; o disco é tocado nesta thread.
+    The audio callback only enqueues; the disk is touched on this thread.
     """
 
     def __init__(self, path: Path, rate: int):
@@ -56,7 +56,7 @@ class Recorder(threading.Thread):
                 except queue.Empty:
                     continue
                 i32 = (np.clip(block, -1.0, 1.0) * 8388607.0).astype("<i4")
-                # 24-bit LE = os 3 bytes menos significativos do int32 LE
+                # 24-bit LE = the 3 least significant bytes of the LE int32
                 wf.writeframes(i32.view("u1").reshape(-1, 4)[:, :3].tobytes())
                 self.frames += len(block)
         finally:
@@ -70,10 +70,10 @@ def timecode(t: float, fps: int, offset_h: int = 0) -> str:
 
 
 class TakeLog:
-    """Eventos do take (retake, volta comandada, clip) em segundos do WAV."""
+    """Take events (retake, commanded go-back, clip) in WAV seconds."""
 
     def __init__(self, t0: float):
-        self.t0 = t0  # relógio de captura no instante em que o WAV começou
+        self.t0 = t0  # capture clock at the instant the WAV started
         self.events: list[tuple[float, str, str]] = []
 
     def add(self, t_abs: float, kind: str, text: str = ""):
@@ -85,18 +85,18 @@ class TakeLog:
         self.events.append((t, kind, text))
 
     def export(self, base: Path, fps: int = 24) -> int:
-        """Escreve base.csv (genérico/Premiere) e base.edl (Resolve). Retorna nº de eventos."""
+        """Writes base.csv (generic/Premiere) and base.edl (Resolve). Returns event count."""
         events = sorted(self.events)
         base = Path(base)
 
         with open(base.with_suffix(".csv"), "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f)
-            w.writerow(["tempo_s", "timecode", "tipo", "trecho"])
+            w.writerow(["time_s", "timecode", "type", "excerpt"])
             for t, kind, text in events:
                 w.writerow([f"{t:.3f}", timecode(t, fps), kind, text])
 
-        # EDL CMX3600 com marcadores: Timeline > Import > Timeline Markers from EDL
-        # no Resolve, com o WAV colocado em 01:00:00:00 na timeline
+        # CMX3600 EDL with markers: Timeline > Import > Timeline Markers from
+        # EDL in Resolve, with the WAV placed at 01:00:00:00 on the timeline
         lines = [f"TITLE: {base.name}", "FCM: NON-DROP FRAME", ""]
         for i, (t, kind, text) in enumerate(events, 1):
             tin, tout = timecode(t, fps, 1), timecode(t + 1.0 / fps, fps, 1)

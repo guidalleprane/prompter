@@ -1,4 +1,4 @@
-"""Escuta o WS por alguns segundos e mostra level/heard/pos — diagnóstico."""
+"""Listens to the WS for a few seconds and dumps level/heard/pos — diagnostics."""
 
 import asyncio
 import json
@@ -23,9 +23,9 @@ async def main(seconds=8):
                     seen["pos"] = msg
         except asyncio.TimeoutError:
             pass
-    print(f"levels recebidos: {seen['level']} (rms max {seen['max_rms']})")
-    print(f"palavras ouvidas: {seen['heard'][-30:]}")
-    print(f"ultimo pos: {seen['pos']}")
+    print(f"levels received: {seen['level']} (max rms {seen['max_rms']})")
+    print(f"words heard: {seen['heard'][-30:]}")
+    print(f"last pos: {seen['pos']}")
 
 
 if __name__ == "__main__":

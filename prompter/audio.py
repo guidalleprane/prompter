@@ -1,4 +1,4 @@
-"""Captura do microfone via WASAPI shared (convive com a DAW em ASIO)."""
+"""Mic capture via WASAPI shared (coexists with a DAW running ASIO)."""
 
 import sys
 import threading
@@ -8,9 +8,9 @@ import numpy as np
 import sounddevice as sd
 import soxr
 
-SAMPLE_RATE = 16000  # o que o Whisper consome; derivamos do stream nativo por resample
+SAMPLE_RATE = 16000  # what Whisper consumes; derived from the native stream by resampling
 MAX_BUFFER_S = 30.0
-CLIP_LEVEL = 0.985   # pico de bloco acima disso = ADC estourando
+CLIP_LEVEL = 0.985   # block peak above this = ADC clipping
 
 
 def list_input_devices() -> list[dict]:
@@ -23,7 +23,7 @@ def list_input_devices() -> list[dict]:
 
 
 class MicCapture:
-    """Ring buffer de áudio mono float32 a 16 kHz, com contagem absoluta de samples."""
+    """Mono float32 16 kHz ring buffer with an absolute sample counter."""
 
     def __init__(self, device: int | None = None, block_ms: int = 50):
         self.device = device
@@ -33,21 +33,21 @@ class MicCapture:
         self.total_samples = 0
         self._stream: sd.InputStream | None = None
         self._resampler: soxr.ResampleStream | None = None
-        self.capture_rate = SAMPLE_RATE  # rate real do stream (nativo quando possível)
-        self.device_index: int | None = None  # entrada realmente aberta
+        self.capture_rate = SAMPLE_RATE  # actual stream rate (native when possible)
+        self.device_index: int | None = None
         self.device_name = ""
-        self.level = 0.0    # RMS recente (decaimento), pro VU da view
-        self.peak = 0.0     # pico recente (decaimento), pro medidor
-        self.clip_at: float | None = None  # último instante (relógio 16k) com clip
-        self.tap = None     # callback(bloco float32 no rate nativo) — gravação
-        # (t, rms, pico) por bloco, pra calibragem medir janelas recentes
+        self.level = 0.0    # recent RMS (decaying), for the view's VU
+        self.peak = 0.0     # recent peak (decaying), for the meter
+        self.clip_at: float | None = None  # last clipping instant (16 k clock)
+        self.tap = None     # callback(native-rate float32 block) — recording
+        # (t, rms, peak) per block, so calibration can measure recent windows
         self.stats: deque = deque(maxlen=600)
 
     def _callback(self, indata, frames, time_info, status):
         raw = indata.mean(axis=1) if indata.shape[1] > 1 else indata[:, 0].copy()
         tap = self.tap
         if tap is not None:
-            tap(raw.copy())  # qualidade cheia, antes de qualquer resample
+            tap(raw.copy())  # full quality, before any resampling
         rms = float(np.sqrt(np.mean(raw**2))) if len(raw) else 0.0
         pk = float(np.max(np.abs(raw))) if len(raw) else 0.0
         self.level = max(rms, self.level * 0.75)
@@ -68,7 +68,7 @@ class MicCapture:
         self.stats.append((now, rms, pk))
 
     def stats_since(self, t0: float) -> dict:
-        """RMS médio e pico (em dBFS) dos blocos desde t0 — pra calibragem."""
+        """Mean RMS and peak (dBFS) of the blocks since t0 — for calibration."""
         pts = [(r, p) for (t, r, p) in list(self.stats) if t >= t0]
         if not pts:
             return {"rms_db": -120.0, "peak_db": -120.0}
@@ -81,42 +81,42 @@ class MicCapture:
     def _candidates(self) -> list[int]:
         if self.device is not None:
             if isinstance(self.device, str) and not self.device.isdigit():
-                # busca por nome (ex.: "hyperx"), preferindo WASAPI — índices
-                # numéricos mudam entre boots, nome não
+                # search by name (e.g. "hyperx"), WASAPI first — numeric
+                # indices change across boots, names don't
                 needle = self.device.lower()
                 hits = [d for d in list_input_devices() if needle in d["name"].lower()]
                 hits.sort(key=lambda d: 0 if "WASAPI" in d["hostapi"] else 1)
                 if not hits:
-                    raise RuntimeError(f"nenhuma entrada de audio com '{self.device}' no nome")
+                    raise RuntimeError(f"no audio input matching '{self.device}'")
                 return [d["index"] for d in hits]
             return [int(self.device)]
         order = []
         default_in = sd.default.device[0]
         if default_in is not None and default_in >= 0:
             order.append(default_in)
-        # depois todas as entradas, WASAPI primeiro (nem todo device enumerado abre —
-        # sessões RDP criam entradas fantasma)
+        # then every input, WASAPI first (not every enumerated device opens —
+        # RDP sessions create ghost inputs)
         inputs = list_input_devices()
         inputs.sort(key=lambda d: 0 if "WASAPI" in d["hostapi"] else 1)
         order += [d["index"] for d in inputs if d["index"] not in order]
         if not order:
-            raise RuntimeError("nenhum dispositivo de entrada de audio encontrado")
+            raise RuntimeError("no audio input devices found")
         return order
 
     def _open(self, device: int) -> sd.InputStream:
-        """Tenta 16k mono direto; senão abre no formato nativo e converte."""
+        """Try the native format first; fall back until something opens."""
         dev = sd.query_devices(device)
         api = sd.query_hostapis(dev["hostapi"])["name"]
-        # WasapiSettings só é válido pra dispositivos WASAPI; em outros host APIs
-        # (WDM-KS, MME...) o PortAudio rejeita o extra_settings.
+        # WasapiSettings is only valid for WASAPI devices; other host APIs
+        # (WDM-KS, MME...) make PortAudio reject the extra_settings.
         extra = sd.WasapiSettings(auto_convert=True) if sys.platform == "win32" and "WASAPI" in api else None
 
         native_rate = int(dev["default_samplerate"] or 48000)
         native_ch = max(1, min(2, dev["max_input_channels"]))
         attempts = [
-            (native_rate, 1),          # nativo primeiro: gravação em qualidade cheia
-            (native_rate, native_ch),  # WDM-KS às vezes exige o nº de canais nativo
-            (SAMPLE_RATE, 1),          # último recurso: ASR ok, gravação fica em 16k
+            (native_rate, 1),          # native first: full-quality recording
+            (native_rate, native_ch),  # WDM-KS sometimes demands the native channel count
+            (SAMPLE_RATE, 1),          # last resort: ASR fine, recording stuck at 16 k
         ]
         last_exc = None
         for rate, ch in attempts:
@@ -155,14 +155,14 @@ class MicCapture:
             self.device_index = device
             self.device_name = dev["name"]
             rate = int(self._stream.samplerate)
-            conv = "" if rate == SAMPLE_RATE else f", convertendo {rate}->{SAMPLE_RATE}"
-            print(f"[audio] capturando de [{device}] {dev['name']} ({api}{conv})")
+            conv = "" if rate == SAMPLE_RATE else f", resampling {rate}->{SAMPLE_RATE}"
+            print(f"[audio] capturing from [{device}] {dev['name']} ({api}{conv})")
             return
-        raise RuntimeError("nenhuma entrada de audio abriu: " + "; ".join(errors))
+        raise RuntimeError("no audio input could be opened: " + "; ".join(errors))
 
     def switch(self, device):
-        """Troca a entrada AO VIVO; o relógio (total_samples) segue contando,
-        então ASR, marcadores e view nem percebem além do sinal novo."""
+        """Switch inputs LIVE; the clock (total_samples) keeps counting, so
+        ASR, markers and the view notice nothing but the new signal."""
         old_stream, old_device = self._stream, self.device
         self.device = device
         self._stream = None
@@ -172,7 +172,7 @@ class MicCapture:
         try:
             self.start()
         except Exception:
-            self.device = old_device  # tenta voltar pra entrada anterior
+            self.device = old_device  # try to fall back to the previous input
             self.start()
             raise
 
@@ -183,7 +183,7 @@ class MicCapture:
             self._stream = None
 
     def read_window(self, seconds: float) -> tuple[np.ndarray, int]:
-        """Últimos `seconds` de áudio + índice absoluto do sample final."""
+        """Last `seconds` of audio + absolute index of the final sample."""
         with self._lock:
             audio = self._buffer.copy()
             end = self.total_samples

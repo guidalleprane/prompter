@@ -1,4 +1,4 @@
-"""Servidor do prompter: áudio + ASR + matcher + view web na LAN."""
+"""The prompter server: audio + ASR + matcher + web view over the LAN."""
 
 import argparse
 import asyncio
@@ -30,7 +30,7 @@ app = FastAPI(title="prompter")
 
 
 class Hub:
-    """Estado global: matcher ativo + clientes WebSocket conectados."""
+    """Global state: the active matcher + connected WebSocket clients."""
 
     def __init__(self):
         self.matcher: ScriptMatcher | None = None
@@ -40,7 +40,7 @@ class Hub:
         self.asr: StreamingASR | None = None
         self.mic: MicCapture | None = None
         self.detector: CommandDetector | None = None
-        self.asr_device = "sem audio"
+        self.asr_device = "no audio"
         self.script_name: str | None = None
         self.recorder: Recorder | None = None
         self.takelog: TakeLog | None = None
@@ -48,9 +48,9 @@ class Hub:
         self.fps = 24
         self.language = DEFAULT_LOCALE
         self._last_soft = -1
-        # palavras faladas ANTES de um reposicionamento (seek/comando) ainda
-        # chegam ~1s depois pelo atraso do ASR; sem descartá-las, elas casam
-        # com o trecho antigo e desfazem o ajuste manual do usuário
+        # words spoken BEFORE a reposition (seek/command) still arrive ~1 s
+        # later due to ASR latency; without discarding them they match the
+        # old passage and undo the user's manual adjustment
         self.ignore_before = 0.0
 
     def _audio_now(self) -> float:
@@ -73,7 +73,7 @@ class Hub:
         return False
 
     def _voice_script(self, action: str):
-        """Troca de roteiro por voz: cicla ou casa o nome falado (fuzzy)."""
+        """Script switch by voice: cycles, or fuzzy-matches the spoken name."""
         files = sorted(p.stem for p in
                        list(SCRIPTS_DIR.glob("*.md")) + list(SCRIPTS_DIR.glob("*.txt")))
         if not files:
@@ -91,22 +91,22 @@ class Hub:
                 if score > best_score:
                     best, best_score = f, score
             if best is None or best_score < 65:
-                print(f"[voz] roteiro nao encontrado pra '{action.split(':', 1)[1]}'")
+                print(f"[voice] no script matching '{action.split(':', 1)[1]}'")
                 return
             name = best
         if self._load_script(name):
-            print(f"[voz] roteiro: {name}")
+            print(f"[voice] script: {name}")
             asyncio.ensure_future(self.broadcast({"type": "script", "name": name}))
             asyncio.ensure_future(self.broadcast(self.matcher.status()))
 
     def _on_retake(self, at: float, idx: int):
-        """Hook do matcher: aceitou volta grande = retake detectado."""
+        """Matcher hook: a long accepted go-back = retake detected."""
         if self.takelog:
             self.takelog.add(at, "retake", self._snippet(idx))
 
-    def _log_volta(self, idx: int):
+    def _log_goback(self, idx: int):
         if self.takelog:
-            self.takelog.add(self._audio_now(), "volta", self._snippet(idx))
+            self.takelog.add(self._audio_now(), "goback", self._snippet(idx))
 
     def _rec_start(self):
         if self.recorder or self.mic is None:
@@ -119,7 +119,7 @@ class Hub:
         self.takelog = TakeLog(t0=self._audio_now())
         self.recorder = rec
         self.mic.tap = rec.feed
-        print(f"[rec] gravando {self.rec_base.name}.wav ({self.mic.capture_rate} Hz)")
+        print(f"[rec] recording {self.rec_base.name}.wav ({self.mic.capture_rate} Hz)")
         asyncio.ensure_future(self.broadcast({"type": "rec", "on": True}))
 
     def _rec_stop(self):
@@ -128,10 +128,10 @@ class Hub:
         self.mic.tap = None
         dur = self._audio_now() - self.takelog.t0
         self.recorder.stop()
-        self.recorder.join(timeout=2.0)  # drena a fila e fecha o header do WAV
+        self.recorder.join(timeout=2.0)  # drains the queue, closes the WAV header
         n = self.takelog.export(self.rec_base, fps=self.fps)
-        print(f"[rec] salvo {self.rec_base.name}.wav ({dur:.1f}s) + "
-              f"{n} marcador(es) em .edl/.csv")
+        print(f"[rec] saved {self.rec_base.name}.wav ({dur:.1f}s) + "
+              f"{n} marker(s) to .edl/.csv")
         asyncio.ensure_future(self.broadcast(
             {"type": "rec", "on": False, "file": self.rec_base.name,
              "markers": n, "dur": round(dur, 1)}))
@@ -142,7 +142,7 @@ class Hub:
         if self.mic:
             self.ignore_before = self.mic.total_samples / SAMPLE_RATE
 
-    # --- chamado da thread do ASR ---
+    # --- called from the ASR thread ---
     def on_words(self, words):
         if self.loop is None:
             return
@@ -154,7 +154,7 @@ class Hub:
         self.loop.call_soon_threadsafe(self._handle_soft, words)
 
     def _handle_soft(self, words):
-        """Cauda não confirmada → cursor especulativo, só pra rolagem da view."""
+        """Unconfirmed tail → speculative cursor, for the view's scrolling only."""
         if self.matcher is None or self.paused:
             return
         words = [w for w in words if w.end > self.ignore_before]
@@ -171,14 +171,14 @@ class Hub:
         words = [w for w in words if w.end > self.ignore_before]
         if not words:
             return
-        # comandos de voz primeiro — funcionam inclusive pausado ("prompter, segue")
+        # voice commands first — they work even while paused ("resume")
         if self.detector:
             actions, words = self.detector.feed(words)
             for action in actions:
                 self._exec_command(action)
             if self.detector.has_pending and self.loop:
-                # silêncio depois de "prompter, volta": resolve por timer
-                # (um pouco acima de WORD_WAIT_S pra palavra em voo chegar antes)
+                # silence after a partial command: resolve on a timer (a bit
+                # above WORD_WAIT_S so an in-flight word can land first)
                 self.loop.call_later(0.9, self._poll_detector)
         if self.paused or not words:
             return
@@ -209,8 +209,8 @@ class Hub:
         if action.startswith("font_") or action in (
                 "fullscreen", "autoscroll", "mirror_h", "mirror_v",
                 "speed_up", "speed_down", "calibrate"):
-            # estado da VIEW (fonte, tela cheia); só repassa pras telas
-            print(f"[voz] comando: {action}")
+            # VIEW state (font, fullscreen); just relayed to the screens
+            print(f"[voice] command: {action}")
             asyncio.ensure_future(self.broadcast({"type": "command", "action": action}))
             return
         if action == "back_sentence":
@@ -239,8 +239,8 @@ class Hub:
             self._seek_grace()
         if action in ("back_sentence", "back_paragraph", "back_sentence_prev",
                       "back_paragraph_prev", "top"):
-            self._log_volta(m.cursor)
-        print(f"[voz] comando: {action} (cursor={m.cursor})")
+            self._log_goback(m.cursor)
+        print(f"[voice] command: {action} (cursor={m.cursor})")
         status = m.status()
         if self.paused:
             status["state"] = "paused"
@@ -249,8 +249,8 @@ class Hub:
 
     async def broadcast(self, msg: dict):
         dead = []
-        # cópia: um cliente conectando durante um await mutaria o set no meio
-        # da iteração e derrubaria o broadcast pra todo mundo
+        # copy: a client connecting during an await would mutate the set
+        # mid-iteration and kill the broadcast for everyone
         for ws in list(self.clients):
             try:
                 await ws.send_text(json.dumps(msg))
@@ -280,7 +280,7 @@ async def script_content(name: str):
         path = SCRIPTS_DIR / (name + ext)
         if path.is_file() and path.resolve().parent == SCRIPTS_DIR.resolve():
             return JSONResponse({"name": name, "text": path.read_text(encoding="utf-8")})
-    return JSONResponse({"error": "roteiro nao encontrado"}, status_code=404)
+    return JSONResponse({"error": "script not found"}, status_code=404)
 
 
 @app.get("/api/status")
@@ -295,7 +295,7 @@ async def status():
 
 
 def _pretty_device(name: str) -> str:
-    """Nomes do Windows podem vir com lixo de driver e quebras de linha."""
+    """Windows device names can carry driver junk and line breaks."""
     name = re.sub(r"\s+", " ", name).strip()
     m = re.search(r";\(([^()]+)\)\)$", name)
     if m and "@System32" in name:
@@ -305,7 +305,7 @@ def _pretty_device(name: str) -> str:
 
 @app.get("/api/devices")
 async def devices():
-    """Entradas de áudio pro seletor da view (WASAPI; as outras são eco)."""
+    """Audio inputs for the view's picker (WASAPI; the rest are echoes)."""
     devs = list_input_devices()
     out = [d for d in devs if "WASAPI" in d["hostapi"]] or devs
     cur = hub.mic.device_index if hub.mic else None
@@ -338,8 +338,8 @@ async def handle_command(ws: WebSocket, msg: dict):
         old = hub.matcher.cursor
         hub.matcher.seek(int(msg.get("index", 0)))
         if hub.matcher.cursor < old - 5:
-            # arraste pra trás durante a gravação = retake manual
-            hub._log_volta(hub.matcher.cursor)
+            # dragging backwards while recording = manual retake
+            hub._log_goback(hub.matcher.cursor)
         hub._seek_grace()
         await hub.broadcast(hub.matcher.status())
     elif t == "rec_start":
@@ -348,13 +348,13 @@ async def handle_command(ws: WebSocket, msg: dict):
         hub._rec_stop()
     elif t == "set_device" and hub.mic:
         if hub.recorder:
-            # código, não frase: a view traduz (err_rec_active no catálogo)
+            # a code, not a phrase: the view translates it (err_rec_active)
             await ws.send_text(json.dumps(
                 {"type": "device", "error": "rec_active"}))
             return
         try:
             hub.mic.switch(int(msg.get("index", -1)))
-            # lembra a escolha pros próximos boots (por nome: índice muda)
+            # remember the choice across boots (by name: indices change)
             (ROOT / ".mic").write_text(hub.mic.device_name, encoding="utf-8")
             await hub.broadcast({"type": "device", "name": hub.mic.device_name,
                                  "index": hub.mic.device_index})
@@ -381,7 +381,7 @@ async def handle_command(ws: WebSocket, msg: dict):
 
 
 async def level_loop():
-    """Medidor da view: nível/pico do mic + clip + tempo de gravação."""
+    """The view's meter: mic level/peak + clip + recording time."""
     while True:
         await asyncio.sleep(0.2)
         if hub.mic is None:
@@ -400,7 +400,7 @@ async def level_loop():
 
 
 async def watch_scripts():
-    """Detecta roteiros criados/editados/removidos e avisa as views."""
+    """Detects created/edited/removed scripts and notifies the views."""
     seen: dict | None = None
     while True:
         cur = {
@@ -428,28 +428,28 @@ def lan_ip() -> str:
 
 
 def run():
-    parser = argparse.ArgumentParser(description="Teleprompter que acompanha a voz")
+    parser = argparse.ArgumentParser(description="Voice-following teleprompter")
     parser.add_argument("--device", default=None,
-                        help="entrada de audio: indice ou parte do nome (ex.: hyperx, scarlett)")
-    parser.add_argument("--list-devices", action="store_true", help="lista entradas de audio e sai")
-    parser.add_argument("--model", default="large-v3-turbo", help="modelo faster-whisper")
+                        help="audio input: index or part of the name (e.g. hyperx, scarlett)")
+    parser.add_argument("--list-devices", action="store_true", help="list audio inputs and exit")
+    parser.add_argument("--model", default="large-v3-turbo", help="faster-whisper model")
     parser.add_argument("--tail-guard", type=float, default=0.30,
-                        help="segundos retidos na borda da janela do ASR (menor = "
-                             "menos latencia, mais revisao); valide com o log [lat]")
+                        help="seconds held back at the ASR window's edge (lower = "
+                             "less latency, more revisions); validate with the [lat] log")
     parser.add_argument("--tick", type=float, default=0.12,
-                        help="intervalo entre passadas do ASR em segundos")
+                        help="seconds between ASR passes")
     parser.add_argument("--compute", default="float16",
                         choices=["float16", "int8_float16", "int8"],
-                        help="compute_type do ctranslate2 (int8_float16 = passadas mais rapidas)")
+                        help="ctranslate2 compute_type (int8_float16 = faster passes)")
     parser.add_argument("--wake", default="prompter",
-                        help="palavra de ativacao dos comandos de voz ('' desativa)")
+                        help="voice-command wake word ('' disables)")
     parser.add_argument("--language", "--lang", default=DEFAULT_LOCALE,
                         choices=sorted(LOCALES),
-                        help="idioma do ASR e dos comandos de voz")
+                        help="ASR and voice-command language")
     parser.add_argument("--port", type=int, default=8710)
     parser.add_argument("--fps", type=int, default=24,
-                        help="fps do projeto de video (timecode dos marcadores .edl)")
-    parser.add_argument("--no-audio", action="store_true", help="sobe so a view (sem mic/ASR)")
+                        help="video project fps (timecode of the .edl markers)")
+    parser.add_argument("--no-audio", action="store_true", help="view only, no mic/ASR")
     args = parser.parse_args()
     hub.fps = args.fps
     hub.language = args.language
@@ -477,19 +477,19 @@ def run():
                 mic.start()
             except Exception as exc:
                 if device is not None and args.device is None:
-                    # o mic lembrado sumiu (USB fora?): cai pro padrão
-                    print(f"[audio] entrada lembrada '{device}' indisponivel; usando padrao")
+                    # the remembered mic is gone (USB unplugged?): use default
+                    print(f"[audio] remembered input '{device}' unavailable; using default")
                     try:
                         mic = MicCapture(device=None)
                         mic.start()
                     except Exception as exc2:
-                        print(f"[audio] captura indisponivel ({exc2}); subindo so a view.")
-                        hub.asr_device = "sem audio"
+                        print(f"[audio] capture unavailable ({exc2}); serving the view only.")
+                        hub.asr_device = "no audio"
                         return
                 else:
-                    print(f"[audio] captura indisponivel ({exc}); subindo so a view."
+                    print(f"[audio] capture unavailable ({exc}); serving the view only."
                           " Use --list-devices / --device N.")
-                    hub.asr_device = "sem audio"
+                    hub.asr_device = "no audio"
                     return
             asr = StreamingASR(mic, hub.on_words, model_size=args.model,
                                language=LOCALES[args.language].asr_language,
@@ -501,7 +501,7 @@ def run():
             asyncio.create_task(level_loop())
             app.state.mic, app.state.asr = mic, asr
 
-    print(f"\n  view:  http://{lan_ip()}:{args.port}  (abra no iPad)\n")
+    print(f"\n  view:  http://{lan_ip()}:{args.port}  (open it on the iPad)\n")
     uvicorn.run(app, host="0.0.0.0", port=args.port, log_level="warning")
 
 

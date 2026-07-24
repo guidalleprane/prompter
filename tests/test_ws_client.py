@@ -1,6 +1,6 @@
-"""Cliente WebSocket de fumaça: load, seek, pause/resume.
+"""WebSocket smoke test: load, seek, pause/resume.
 
-Roda com o servidor no ar: uv run python tests/test_ws_client.py
+Run with the server up: uv run python tests/test_ws_client.py
 """
 
 import asyncio
