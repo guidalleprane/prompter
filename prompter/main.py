@@ -17,6 +17,7 @@ from rapidfuzz import fuzz
 from .audio import SAMPLE_RATE, MicCapture, list_input_devices
 from .asr import StreamingASR
 from .commands import CommandDetector
+from .locales import DEFAULT as DEFAULT_LOCALE, LOCALES
 from .matcher import ScriptMatcher, normalize
 from .recorder import Recorder, TakeLog
 
@@ -45,6 +46,7 @@ class Hub:
         self.takelog: TakeLog | None = None
         self.rec_base: Path | None = None
         self.fps = 24
+        self.language = DEFAULT_LOCALE
         self._last_soft = -1
         # palavras faladas ANTES de um reposicionamento (seek/comando) ainda
         # chegam ~1s depois pelo atraso do ASR; sem descartá-las, elas casam
@@ -288,6 +290,7 @@ async def status():
         "mic": hub.mic.device_name if hub.mic else None,
         "script": hub.matcher is not None,
         "paused": hub.paused,
+        "language": hub.language,
     }
 
 
@@ -439,12 +442,16 @@ def run():
                         help="compute_type do ctranslate2 (int8_float16 = passadas mais rapidas)")
     parser.add_argument("--wake", default="prompter",
                         help="palavra de ativacao dos comandos de voz ('' desativa)")
+    parser.add_argument("--language", "--lang", default=DEFAULT_LOCALE,
+                        choices=sorted(LOCALES),
+                        help="idioma do ASR e dos comandos de voz")
     parser.add_argument("--port", type=int, default=8710)
     parser.add_argument("--fps", type=int, default=24,
                         help="fps do projeto de video (timecode dos marcadores .edl)")
     parser.add_argument("--no-audio", action="store_true", help="sobe so a view (sem mic/ASR)")
     args = parser.parse_args()
     hub.fps = args.fps
+    hub.language = args.language
 
     if args.list_devices:
         for d in list_input_devices():
@@ -453,7 +460,7 @@ def run():
 
     SCRIPTS_DIR.mkdir(exist_ok=True)
     if args.wake.strip():
-        hub.detector = CommandDetector(args.wake)
+        hub.detector = CommandDetector(args.wake, locale=args.language)
 
     @app.on_event("startup")
     async def _startup():
@@ -484,6 +491,7 @@ def run():
                     hub.asr_device = "sem audio"
                     return
             asr = StreamingASR(mic, hub.on_words, model_size=args.model,
+                               language=LOCALES[args.language].asr_language,
                                tick_s=args.tick, tail_guard_s=args.tail_guard,
                                compute_type=args.compute, on_soft=hub.on_soft)
             asr.start()

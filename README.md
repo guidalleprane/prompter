@@ -37,14 +37,19 @@ Useful options:
 uv run prompter --list-devices     # list audio inputs (find your interface)
 uv run prompter --device 12        # use a specific input
 uv run prompter --model medium     # smaller model (less VRAM/load latency)
+uv run prompter --language en      # speech + voice commands in English
 uv run prompter --no-audio         # view only, no mic/ASR (UI testing)
 ```
 
 ## Voice commands
 
-Voice commands are currently **Portuguese (pt-BR)** — multi-language support
-is in progress (see Roadmap). Say the wake word followed by the command
-(works even while tracking is paused):
+Speech recognition and the command grammar follow `--language`:
+**pt** (Brazilian Portuguese, the default) or **en** (English). Each language
+has its own natural phrasings, defined in `prompter/locales/` — adding a
+language means adding one module there.
+
+Say the wake word followed by the command (works even while tracking is
+paused). In Portuguese:
 
 - **"prompter, volta"** / **"volta a frase"** — back to the start of the
   current sentence
@@ -74,12 +79,32 @@ is in progress (see Roadmap). Say the wake word followed by the command
   against the files); bare **"roteiro"** cycles to the next,
   **"roteiro anterior"** goes back
 
-The grammar is fluent: articles and prepositions are ignored ("volta O
-parágrafo", "avança PRO parágrafo final") and synonyms converge
-(pula=avança, topo=início, final=fim, letra=fonte, maior=aumenta...).
-The wake word prevents false positives against the script text; change it
-with `--wake other-word` (or `--wake ""` to disable). Fuzzy matching on both
-sides — "promter", "parágrafos" etc. still work.
+With `--language en`, the equivalent commands:
+
+- **"prompter, back"** / **"back to the paragraph"** / **"back to the top"**
+- **"prompter, previous paragraph"** / **"previous sentence"**
+- **"prompter, skip the sentence"** / **"skip"** / **"skip to the last
+  paragraph"** / **"end"**
+- **"prompter, pause"** / **"hold"** — **"resume"** / **"continue"**
+- **"prompter, small/medium/big font"** / **"make the font bigger/smaller"**
+- **"prompter, full screen"**
+- **"prompter, automatic scrolling"** — **"faster"** / **"slower"** /
+  **"speed up"** / **"slow down"**
+- **"prompter, record"** / **"start recording"** — **"cut"** /
+  **"stop the recording"**
+- **"prompter, calibrate the audio"** / **"test the sound"**
+- **"prompter, flip the screen"** / **"mirror vertical"**
+- **"prompter, script gatsby"** — bare **"script"** cycles,
+  **"script previous"** goes back
+- Note: **"start"** means *recording* — to jump to the top of the script,
+  say **"top"** or **"beginning"**
+
+The grammar is fluent in every language: articles and prepositions are
+ignored ("volta O parágrafo", "skip TO THE last paragraph") and synonyms
+converge (pula=avança, topo=início / skip=advance, hold=pause,
+flip=mirror...). The wake word prevents false positives against the script
+text; change it with `--wake other-word` (or `--wake ""` to disable). Fuzzy
+matching on both sides — "promter", "parágrafos" etc. still work.
 
 ## Recording and retake markers
 
@@ -146,7 +171,7 @@ rate matches on both (set Windows and the DAW to 48 kHz). Disable Windows
 
 ## Roadmap
 
-- Multi-language support (voice commands, ASR language, UI strings)
+- Translate the web view's UI strings (currently Portuguese)
 - QR code on startup to open the view
 
 ## License
