@@ -20,6 +20,7 @@ from .commands import CommandDetector
 from .locales import DEFAULT as DEFAULT_LOCALE, LOCALES
 from .matcher import ScriptMatcher, normalize
 from .recorder import Recorder, TakeLog
+from .terminal_qr import print_startup_view
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
@@ -507,7 +508,7 @@ def run():
             asyncio.create_task(level_loop())
             app.state.mic, app.state.asr = mic, asr
 
-    print(f"\n  view:  http://{lan_ip()}:{args.port}  (open it on the iPad)\n")
+    print_startup_view(f"http://{lan_ip()}:{args.port}")
     uvicorn.run(app, host="0.0.0.0", port=args.port, log_level="warning")
 
 

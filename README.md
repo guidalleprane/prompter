@@ -27,7 +27,10 @@ OpenAI's `whisper-large-v3-turbo` weights converted to CTranslate2 (MIT).
 Pass `--model` to use any other size alias or CTranslate2 repo id.
 
 On startup the terminal prints the URL to open on the iPad
-(e.g. `http://192.168.x.x:8710`).
+(e.g. `http://192.168.x.x:8710`) and a QR code that opens the same address.
+Scan it with the iPad or phone camera, or type the address if scanning is not
+available. Terminals without Unicode support automatically receive a larger
+ASCII-only QR code.
 
 > **Firewall:** on first run Windows asks whether to allow the port — check
 > "private networks". If the iPad can't connect, make sure the PC's network
@@ -173,10 +176,6 @@ separated by a blank line. A lorem-ipsum example is included.
 DAW on ASIO + prompter on WASAPI shared work together, as long as the sample
 rate matches on both (set Windows and the DAW to 48 kHz). Disable Windows
 "audio enhancements" on the device for a clean recording.
-
-## Roadmap
-
-- QR code on startup to open the view
 
 ## License
 
