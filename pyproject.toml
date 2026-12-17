@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=1.26",
     "faster-whisper>=1.1",
     "rapidfuzz>=3.9",
+    "qrcode>=8.0",
     "soxr>=0.5",
     "nvidia-cublas-cu12; sys_platform == 'win32'",
     "nvidia-cudnn-cu12>=9; sys_platform == 'win32'",
